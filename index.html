@@ -567,7 +567,7 @@ const MENU = [
   {gid:'cadastros', g:'Cadastros', gicon:'grid', items:[
     {icon:'users',label:'Clientes',view:'clientes'},
     {icon:'truck',label:'Fornecedores',view:'fornecedores'},
-    {icon:'tag',label:'Categorias',view:'categorias'},
+    {icon:'tag',label:'Plano de contas',view:'categorias'},
     {icon:'grid',label:'Centros de custo',view:'centros-custo'},
     {icon:'building',label:'Empresas',view:'empresas'},
   ]},
@@ -582,7 +582,7 @@ const MENU_TODOS = [...MENU_IMEDIATO, ...MENU.flatMap(g=>g.items)];
 function viewMeta(v){ return MENU_TODOS.find(it=>it.view===v) || null; }
 function groupFor(v){ return MENU.find(g=>g.items.some(it=>it.view===v)); }
 const menuAllowed = it => !it.admin || meuPerfil==='administrador';
-const APP_VERSAO='2026.11.25-v2s4c.1 · menu com busca, grupos recolhíveis e favoritos (visual aprovado)';  // muda a cada entrega: confira no rodapé do menu
+const APP_VERSAO='2026.11.28-v2s4c.2 · Plano de contas: cadastro rápido exige classificação de DRE antes do lançamento (homologado)';  // muda a cada entrega: confira no rodapé do menu
 let navQuery='', navExpanded=null;
 function navItemNode(it, groupLabel){
   const cls='nav-item '+(it.soon?'soon':'link')+(it.view===currentView?' active':'');
@@ -995,6 +995,106 @@ async function refillContraSelect(tabela, co, selectEl, selecionarId){
   selectEl.innerHTML='<option value="">—</option>'+(data||[]).map(x=>`<option value="${x.id}">${esc(x.nome_fantasia||x.razao_social)}</option>`).join('');
   if(selecionarId) selectEl.value=selecionarId;
 }
+/* Mesmo padrão de openQuickCad (empilha por cima, não mexe no formulário por trás — cancelar ou dar
+   erro preserva tudo que já estava preenchido nele), para conta de lançamento (tipo fixo pelo
+   formulário: receita em Contas a receber, despesa em Contas a pagar) — empresa vem do lançamento.
+   Exige a classificação de DRE (linha) ANTES de devolver a conta pro formulário quando a natureza é
+   "resultado": a 0030 congela a natureza e o vínculo de DRE assim que a conta tem o primeiro
+   lançamento, então classificar DEPOIS de já selecionada e lançada deixa de ser possível — tem que
+   ser antes. Patrimonial nunca recebe vínculo de DRE (nem é pedido). Se a conta chegar a ser criada
+   mas a classificação falhar (ex.: erro de rede), o modal continua aberto na MESMA conta já criada —
+   "Salvar" de novo só tenta classificar de novo, nunca cria outra conta (evita duplicar). */
+function openQuickCategoria(tipo, co){
+  return new Promise(resolve=>{
+    const d=el('div','overlay'); d.style.zIndex='60';
+    d.innerHTML=`<div class="modal sm"><div class="modal-h"><h2>Nova conta de lançamento</h2><button class="x">×</button></div>
+      <div class="modal-b">
+        <div class="field"><label>Nome *</label><input id="qcNome" placeholder="Nome da conta"></div>
+        <div class="field"><label>Natureza contábil</label><select id="qcNat">
+          <option value="resultado">Resultado (entra na DRE)</option>
+          <option value="patrimonial">Patrimonial (aporte/empréstimo/bem/lucro — fora da DRE)</option></select></div>
+        <div class="field" id="qcDreWrap"><label>Linha da DRE *</label><select id="qcDre"><option value="">Carregando…</option></select>
+          <div class="hint" style="margin-top:4px">Obrigatório para conta de resultado: sem isso ela não pode ser selecionada no lançamento (a 0030 trava o vínculo depois do primeiro uso, não dá pra classificar depois).</div></div>
+      </div>
+      <div class="modal-f"><button class="btn ghost" data-no>Cancelar</button><button class="btn" data-yes>Salvar</button></div></div>`;
+    document.body.appendChild(d);
+    let criada=null;
+    const done=v=>{ d.remove(); resolve(v); };
+    d.querySelector('.x').onclick=d.querySelector('[data-no]').onclick=()=>done(null);
+    const input=d.querySelector('#qcNome'), selNat=d.querySelector('#qcNat'), wrapDre=d.querySelector('#qcDreWrap'), selDre=d.querySelector('#qcDre');
+    const atualizaVis=()=>{ wrapDre.style.display=selNat.value==='patrimonial'?'none':''; };
+    atualizaVis();
+    selNat.onchange=atualizaVis;
+    (async ()=>{
+      if(!dreItems.length) await loadDreBase();
+      const linhas=dreItems.filter(i=>i.tipo==='linha');
+      selDre.innerHTML='<option value="">— selecione —</option>'+linhas.map(l=>`<option value="${l.id}">${esc(l.titulo)}</option>`).join('');
+    })();
+    input.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); d.querySelector('[data-yes]').click(); } };
+    setTimeout(()=>input.focus(),0);
+    d.querySelector('[data-yes]').onclick=async ()=>{
+      const nome=input.value.trim();
+      if(!nome){ toast('Informe o nome.','err'); return; }
+      const natureza=selNat.value;
+      if(natureza==='resultado' && !selDre.value){ toast('Escolha a linha da DRE (obrigatório para conta de resultado).','err'); return; }
+      const btn=d.querySelector('[data-yes]'); btn.disabled=true; btn.textContent='Salvando…';
+      if(!criada){
+        const { data,error }=await db.from('categories').insert({company_id:co,nome,tipo,natureza_contabil:natureza}).select().single();
+        if(error){ btn.disabled=false; btn.textContent='Salvar'; toast('Erro ao criar a conta: '+error.message,'err'); return; }
+        criada=data; input.disabled=true; selNat.disabled=true; // a conta já existe; só falta classificar (se for de resultado)
+      }
+      if(natureza==='patrimonial'){ btn.disabled=false; btn.textContent='Salvar'; toast('Conta criada!'); done(criada); return; }
+      const { error:errMap }=await db.from('dre_category_mappings').upsert({company_id:co,categoria_id:criada.id,dre_item_id:selDre.value},{onConflict:'company_id,categoria_id'});
+      btn.disabled=false; btn.textContent='Salvar';
+      if(errMap){ toast('A conta foi criada, mas a classificação de DRE falhou: '+errMap.message+'. Ajuste a linha e clique em Salvar de novo (não vai duplicar a conta).','err'); return; }
+      toast('Conta criada e classificada!'); done(criada);
+    };
+  });
+}
+/* Plano de contas gerencial: grupo sintético (tem filhas; só agrupa/soma) x conta analítica (sem
+   filhas; é nela que se lança). Lançamento só pode ir numa conta analítica — nunca num grupo
+   sintético, senão não dá pra saber qual conta-filha o valor era de verdade. Centro de custo
+   continua uma dimensão totalmente separada (não é nível de categoria). Só filtra o <select> do
+   lançamento; a tela "Categorias" continua mostrando grupo e contas juntos, para organizar/editar. */
+async function categoriasAnaliticas(co, tipo){
+  const { data }=await db.from('categories').select('id,nome,parent_id').eq('company_id',co).eq('tipo',tipo).order('nome');
+  const rows=data||[];
+  const temFilha=new Set(rows.filter(c=>c.parent_id).map(c=>c.parent_id));
+  return rows.filter(c=>!temFilha.has(c.id));
+}
+async function refillCategoriaSelect(co, tipo, selectEl, selecionarId){
+  const data=await categoriasAnaliticas(co, tipo);
+  selectEl.innerHTML='<option value="">—</option>'+data.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('');
+  if(selecionarId) selectEl.value=selecionarId;
+}
+function openQuickCentroCusto(co){
+  return new Promise(resolve=>{
+    const d=el('div','overlay'); d.style.zIndex='60';
+    d.innerHTML=`<div class="modal sm"><div class="modal-h"><h2>Novo centro de custo</h2><button class="x">×</button></div>
+      <div class="modal-b"><div class="field"><label>Nome *</label><input id="qcNome" placeholder="Nome do centro de custo"></div></div>
+      <div class="modal-f"><button class="btn ghost" data-no>Cancelar</button><button class="btn" data-yes>Salvar</button></div></div>`;
+    document.body.appendChild(d);
+    const done=v=>{ d.remove(); resolve(v); };
+    d.querySelector('.x').onclick=d.querySelector('[data-no]').onclick=()=>done(null);
+    const input=d.querySelector('#qcNome');
+    input.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); d.querySelector('[data-yes]').click(); } };
+    setTimeout(()=>input.focus(),0);
+    d.querySelector('[data-yes]').onclick=async ()=>{
+      const nome=input.value.trim();
+      if(!nome){ toast('Informe o nome.','err'); return; }
+      const btn=d.querySelector('[data-yes]'); btn.disabled=true; btn.textContent='Salvando…';
+      const { data,error }=await db.from('cost_centers').insert({company_id:co,nome}).select().single();
+      btn.disabled=false; btn.textContent='Salvar';
+      if(error){ toast('Erro ao criar centro de custo: '+error.message,'err'); return; }
+      toast('Centro de custo criado!'); done(data);
+    };
+  });
+}
+async function refillCCSelect(co, selectEl, selecionarId){
+  const { data }=await db.from('cost_centers').select('id,nome').eq('company_id',co).order('nome');
+  selectEl.innerHTML='<option value="">—</option>'+(data||[]).map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('');
+  if(selecionarId) selectEl.value=selecionarId;
+}
 /* Cria conta pela função; se o SERVIDOR acusar duplicidade (clique duplo, outra aba), pergunta e repete com permissão.
    permitir=true quando o usuário já confirmou a duplicidade antes. (vindo da linha s5b, 27/10) */
 async function rpcCriarConta(nome, params, permitir){
@@ -1044,8 +1144,8 @@ async function openNovaReceber(origem){
       </div>
       <div class="field"><label>Descrição *</label><input id="nDesc" placeholder="ex: Consultoria mensal"></div>
       <div class="row2">
-        <div class="field"><label>Categoria</label><select id="nCat"><option value="">—</option></select></div>
-        <div class="field"><label>Centro de custo</label><select id="nCC"><option value="">—</option></select></div>
+        <div class="field"><label>Conta de lançamento</label><div class="field-with-btn"><select id="nCat"><option value="">—</option></select><button type="button" class="btn ghost" id="nCatNovo">+ Nova conta de lançamento</button></div></div>
+        <div class="field"><label>Centro de custo</label><div class="field-with-btn"><select id="nCC"><option value="">—</option></select><button type="button" class="btn ghost" id="nCCNovo">+ Novo centro de custo</button></div></div>
       </div>
       <div class="row2">
         <div class="field"><label>Conta financeira</label><select id="nAcc"><option value="">—</option></select></div>
@@ -1087,6 +1187,16 @@ async function openNovaReceber(origem){
     const novo=await openQuickCad('cliente',co);
     if(novo) await refillContraSelect('customers',co,$('nCli'),novo.id);
   };
+  $('nCatNovo').onclick=async ()=>{
+    const co=$('nCo').value;
+    const novo=await openQuickCategoria('receita',co);
+    if(novo) await refillCategoriaSelect(co,'receita',$('nCat'),novo.id);
+  };
+  $('nCCNovo').onclick=async ()=>{
+    const co=$('nCo').value;
+    const novo=await openQuickCentroCusto(co);
+    if(novo) await refillCCSelect(co,$('nCC'),novo.id);
+  };
 
   $('mSave').onclick=async ()=>{
     const desc=$('nDesc').value.trim(), val=parseFloat($('nVal').value);
@@ -1120,11 +1230,11 @@ async function fillNovaSelects(co){
   if(!co) return;
   const [cli,cat,cc,acc]=await Promise.all([
     db.from('customers').select('id,razao_social,nome_fantasia').eq('company_id',co).order('razao_social'),
-    db.from('categories').select('id,nome,tipo').eq('company_id',co).eq('tipo','receita').order('nome'),
+    categoriasAnaliticas(co,'receita'),
     db.from('cost_centers').select('id,nome').eq('company_id',co).order('nome'),
     db.from('financial_accounts').select('id,nome').eq('company_id',co).order('nome'),
   ]);
-  const opt=(arr,lbl)=>'<option value="">—</option>'+(arr.data||[]).map(x=>`<option value="${x.id}">${esc(lbl(x))}</option>`).join('');
+  const opt=(arr,lbl)=>'<option value="">—</option>'+(arr.data||arr||[]).map(x=>`<option value="${x.id}">${esc(lbl(x))}</option>`).join('');
   $('nCli').innerHTML=opt(cli,x=>x.nome_fantasia||x.razao_social);
   $('nCat').innerHTML=opt(cat,x=>x.nome);
   $('nCC').innerHTML=opt(cc,x=>x.nome);
@@ -1309,8 +1419,8 @@ async function openNovaPagar(origem){
       </div>
       <div class="field"><label>Descrição *</label><input id="pnDesc" placeholder="ex: Aluguel do galpão"></div>
       <div class="row2">
-        <div class="field"><label>Categoria</label><select id="pnCat"><option value="">—</option></select></div>
-        <div class="field"><label>Centro de custo</label><select id="pnCC"><option value="">—</option></select></div>
+        <div class="field"><label>Conta de lançamento</label><div class="field-with-btn"><select id="pnCat"><option value="">—</option></select><button type="button" class="btn ghost" id="pnCatNovo">+ Nova conta de lançamento</button></div></div>
+        <div class="field"><label>Centro de custo</label><div class="field-with-btn"><select id="pnCC"><option value="">—</option></select><button type="button" class="btn ghost" id="pnCCNovo">+ Novo centro de custo</button></div></div>
       </div>
       <div class="row2">
         <div class="field"><label>Conta financeira</label><select id="pnAcc"><option value="">—</option></select></div>
@@ -1352,6 +1462,16 @@ async function openNovaPagar(origem){
     const novo=await openQuickCad('fornecedor',co);
     if(novo) await refillContraSelect('suppliers',co,$('pnFor'),novo.id);
   };
+  $('pnCatNovo').onclick=async ()=>{
+    const co=$('pnCo').value;
+    const novo=await openQuickCategoria('despesa',co);
+    if(novo) await refillCategoriaSelect(co,'despesa',$('pnCat'),novo.id);
+  };
+  $('pnCCNovo').onclick=async ()=>{
+    const co=$('pnCo').value;
+    const novo=await openQuickCentroCusto(co);
+    if(novo) await refillCCSelect(co,$('pnCC'),novo.id);
+  };
 
   $('mSave').onclick=async ()=>{
     const desc=$('pnDesc').value.trim(), val=parseFloat($('pnVal').value);
@@ -1385,11 +1505,11 @@ async function fillNovaPagarSelects(co){
   if(!co) return;
   const [forn,cat,cc,acc]=await Promise.all([
     db.from('suppliers').select('id,razao_social,nome_fantasia').eq('company_id',co).order('razao_social'),
-    db.from('categories').select('id,nome,tipo').eq('company_id',co).eq('tipo','despesa').order('nome'),
+    categoriasAnaliticas(co,'despesa'),
     db.from('cost_centers').select('id,nome').eq('company_id',co).order('nome'),
     db.from('financial_accounts').select('id,nome').eq('company_id',co).order('nome'),
   ]);
-  const opt=(arr,lbl)=>'<option value="">—</option>'+(arr.data||[]).map(x=>`<option value="${x.id}">${esc(lbl(x))}</option>`).join('');
+  const opt=(arr,lbl)=>'<option value="">—</option>'+(arr.data||arr||[]).map(x=>`<option value="${x.id}">${esc(lbl(x))}</option>`).join('');
   $('pnFor').innerHTML=opt(forn,x=>x.nome_fantasia||x.razao_social);
   $('pnCat').innerHTML=opt(cat,x=>x.nome);
   $('pnCC').innerHTML=opt(cc,x=>x.nome);
@@ -1580,9 +1700,9 @@ async function delCad(key,rec){
 /* ---------- CATEGORIAS (hierárquicas) ---------- */
 let catRows=[];
 async function renderCategorias(){
-  $('main').innerHTML=`<div class="page-h"><h1>Categorias</h1><span class="scope">${companyId?'':'· todas as empresas'}</span><div class="spacer"></div>
-    <div class="hbtns"><button class="btn ghost" id="btnFV">Fixo × variável</button><button class="btn" id="btnNovaCat">+ Nova categoria</button></div></div>
-    <div class="updated">Receitas e despesas. Pode ter categoria-pai (hierarquia).</div>
+  $('main').innerHTML=`<div class="page-h"><h1>Plano de contas</h1><span class="scope">${companyId?'':'· todas as empresas'}</span><div class="spacer"></div>
+    <div class="hbtns"><button class="btn ghost" id="btnFV">Fixo × variável</button><button class="btn" id="btnNovaCat">+ Nova conta de lançamento</button></div></div>
+    <div class="updated">Receitas e despesas. Uma conta pode estar dentro de um grupo sintético (hierarquia).</div>
     <div id="catArea"><div class="loading">Carregando…</div></div>`;
   $('btnNovaCat').onclick=()=>openCatForm(null);
   $('btnFV').onclick=openFixoVariavel;
@@ -1594,7 +1714,7 @@ async function loadCategorias(){
   catRows=data||[]; drawCategorias();
 }
 function drawCategorias(){
-  if(!catRows.length){ $('catArea').innerHTML='<div class="panel"><div class="empty">Nenhuma categoria. Clique em “+ Nova categoria”.</div></div>'; return; }
+  if(!catRows.length){ $('catArea').innerHTML='<div class="panel"><div class="empty">Nenhuma conta cadastrada. Clique em “+ Nova conta de lançamento”.</div></div>'; return; }
   const nameById=Object.fromEntries(catRows.map(c=>[c.id,c.nome]));
   const showCo=!companyId;
   const render=tipo=>{
@@ -1604,14 +1724,17 @@ function drawCategorias(){
     const ids=new Set(rows.map(r=>r.id)), ordered=[];
     rows.filter(r=>!r.parent_id||!ids.has(r.parent_id)).forEach(p=>{ ordered.push(p); rows.filter(r=>r.parent_id===p.id).forEach(f=>ordered.push(f)); });
     const compById=Object.fromEntries(rows.map(r=>[r.id,r.comportamento]));
+    const temFilhaIds=new Set(rows.filter(r=>r.parent_id).map(r=>r.parent_id));
     const body=ordered.map(c=>{
       const idx=catRows.indexOf(c);
       const nome=c.parent_id?`&nbsp;&nbsp;↳ ${esc(c.nome)}`:`<b>${esc(c.nome)}</b>`;
-      return `<tr>${showCo?`<td>${esc(coName(c.company_id))}</td>`:''}<td>${nome}</td><td>${c.parent_id?esc(nameById[c.parent_id]||'—'):'—'}</td><td>${c.cc_padrao?esc(c.cc_padrao.nome):'<span style="color:var(--muted)">—</span>'}</td>${tipo==='despesa'?`<td>${compPill(c.comportamento||compById[c.parent_id], !c.comportamento&&!!compById[c.parent_id])}</td>`:''}
+      const nivel=temFilhaIds.has(c.id)?'<span class="pill" style="background:#eef2fb;color:#3a5a9c">grupo sintético</span>':'<span class="pill" style="background:#eef6ee;color:#2f7a4f">conta de lançamento</span>';
+      const natureza=c.natureza_contabil==='patrimonial'?'<span class="pill" style="background:#f3eefc;color:#6b3fa0">patrimonial</span>':'<span style="color:var(--muted)">resultado</span>';
+      return `<tr>${showCo?`<td>${esc(coName(c.company_id))}</td>`:''}<td>${nome}</td><td>${c.parent_id?esc(nameById[c.parent_id]||'—'):'—'}</td><td>${nivel}</td><td>${natureza}</td><td>${c.cc_padrao?esc(c.cc_padrao.nome):'<span style="color:var(--muted)">—</span>'}</td>${tipo==='despesa'?`<td>${compPill(c.comportamento||compById[c.parent_id], !c.comportamento&&!!compById[c.parent_id])}</td>`:''}
         <td><div class="act"><button class="lnk" data-edit="${idx}">Editar</button><button class="lnk del" data-del="${idx}">Excluir</button></div></td></tr>`;
     }).join('');
     return `<div class="panel" style="margin-bottom:16px"><h3><span class="dot ${tipo==='receita'?'g':'r'}"></span>${tipo==='receita'?'Receitas':'Despesas'}</h3>
-      <table><thead><tr>${showCo?'<th>Empresa</th>':''}<th>Categoria</th><th>Categoria-pai</th><th>Centro de custo padrão</th>${tipo==='despesa'?'<th>Fixo / variável</th>':''}<th></th></tr></thead><tbody>${body}</tbody></table></div>`;
+      <table><thead><tr>${showCo?'<th>Empresa</th>':''}<th>Conta</th><th>Grupo</th><th>Nível</th><th>Natureza</th><th>Centro de custo padrão</th>${tipo==='despesa'?'<th>Fixo / variável</th>':''}<th></th></tr></thead><tbody>${body}</tbody></table></div>`;
   };
   $('catArea').innerHTML=render('receita')+render('despesa');
   $('catArea').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openCatForm(catRows[+b.dataset.edit]));
@@ -1619,10 +1742,12 @@ function drawCategorias(){
 }
 function openCatForm(rec){
   const creating=!rec;
+  const ehGrupo=!creating&&catRows.some(c=>c.parent_id===rec.id);
+  const tituloTipo=creating?'conta de lançamento':(ehGrupo?'grupo sintético':'conta de lançamento');
   const defaultCo=companyId||(companies[0]&&companies[0].id)||'';
   const coField=creating?`<div class="field"><label>Empresa *</label><select id="catCo">${companies.map(c=>`<option value="${c.id}" ${c.id===defaultCo?'selected':''}>${esc(c.nome_fantasia||c.razao_social)}</option>`).join('')}</select></div>`:'';
   $('modalRoot').innerHTML=`<div class="overlay"><div class="modal sm">
-    <div class="modal-h"><h2>${creating?'Nova':'Editar'} categoria</h2><button class="x" id="mx">×</button></div>
+    <div class="modal-h"><h2>${creating?'Nova':'Editar'} ${tituloTipo}</h2><button class="x" id="mx">×</button></div>
     <div class="modal-b">
       ${coField}
       <div class="field"><label>Nome *</label><input id="catNome" value="${esc(rec?rec.nome:'')}"></div>
@@ -1630,12 +1755,16 @@ function openCatForm(rec){
         <option value="receita" ${rec&&rec.tipo==='receita'?'selected':''}>Receita</option>
         <option value="despesa" ${!rec||rec.tipo==='despesa'?'selected':''}>Despesa</option></select></div>
       <div class="field" id="catCompWrap"><label>Custo fixo ou variável</label><select id="catComp">
-        <option value="">— não classificado / herda do pai —</option>
+        <option value="">— não classificado / herda do grupo —</option>
         <option value="fixo" ${rec&&rec.comportamento==='fixo'?'selected':''}>Fixo (existe mesmo sem vender)</option>
         <option value="variavel" ${rec&&rec.comportamento==='variavel'?'selected':''}>Variável (acompanha as vendas)</option></select></div>
-      <div class="field"><label>Categoria-pai (opcional)</label><select id="catPai"><option value="">— nenhuma —</option></select></div>
+      <div class="field"><label>Grupo sintético (opcional)</label><select id="catPai"><option value="">— nenhum —</option></select></div>
       <div class="field"><label>Centro de custo padrão (opcional)</label><select id="catCC"><option value="">— nenhum —</option></select>
         <div class="hint" style="margin-top:4px">Vem preenchido sozinho nos lançamentos desta categoria (dá pra trocar).</div></div>
+      <div class="field"><label>Natureza contábil</label><select id="catNatureza">
+        <option value="resultado" ${!rec||rec.natureza_contabil!=='patrimonial'?'selected':''}>Resultado (entra na DRE)</option>
+        <option value="patrimonial" ${rec&&rec.natureza_contabil==='patrimonial'?'selected':''}>Patrimonial (aporte/empréstimo/bem/lucro — fora da DRE)</option></select>
+        <div class="hint" style="margin-top:4px">Patrimonial continua aparecendo normal no financeiro e no caixa — só fica fora da DRE e não vira pendência de fechamento.</div></div>
     </div>
     <div class="modal-f"><button class="btn ghost" id="mCancel">Cancelar</button><button class="btn" id="mSave">Salvar</button></div>
   </div></div>`;
@@ -1660,7 +1789,7 @@ function openCatForm(rec){
     const nome=$('catNome').value.trim();
     if(!nome){ toast('Informe o nome.','err'); return; }
     $('mSave').disabled=true; $('mSave').textContent='Salvando…';
-    const payload={ nome, tipo:$('catTipo').value, parent_id:$('catPai').value||null, default_cost_center_id:$('catCC').value||null, comportamento:$('catTipo').value==='despesa'?($('catComp').value||null):null };
+    const payload={ nome, tipo:$('catTipo').value, parent_id:$('catPai').value||null, default_cost_center_id:$('catCC').value||null, comportamento:$('catTipo').value==='despesa'?($('catComp').value||null):null, natureza_contabil:$('catNatureza').value };
     let res;
     if(creating){ payload.company_id=$('catCo').value; res=await db.from('categories').insert(payload); }
     else res=await db.from('categories').update(payload).eq('id',rec.id);
@@ -2603,7 +2732,7 @@ async function openDreMap(){
     ]);
     const cur={}; (maps.data||[]).forEach(m=>cur[m.categoria_id]=m.dre_item_id);
     const rows=(cats.data||[]);
-    if(!rows.length){ $('dmArea').innerHTML='<div class="empty">Essa empresa não tem categorias. Cadastre em Categorias primeiro.</div>'; return; }
+    if(!rows.length){ $('dmArea').innerHTML='<div class="empty">Essa empresa não tem contas cadastradas. Cadastre em Plano de contas primeiro.</div>'; return; }
     $('dmArea').innerHTML=`<table><thead><tr><th>Categoria</th><th>Tipo</th><th>Linha da DRE</th></tr></thead><tbody>
       ${rows.map(c=>`<tr><td>${esc(c.nome)}</td>
         <td><span class="pill ${c.tipo==='receita'?'st-recebido':'st-vencido'}">${c.tipo}</span></td>
@@ -3058,6 +3187,199 @@ const EMP_FIELDS=[
   {k:'status',l:'Status',type:'select',opts:[['ativo','Ativo'],['inativo','Inativo']],def:'ativo'},
 ];
 let empRows=[];
+
+/* ===================== MODELOS DE CATEGORIAS (cadastro de empresa) =====================
+   Categorias comuns + o que cada modelo acrescenta. "dre" é o código da linha global de
+   dre_structure_items (company_id is null); null = DELIBERADAMENTE sem vínculo (ver LIMITACAO
+   abaixo). Mapear só pelo código: o id de cada linha é gerado por empresa/instalação. */
+const DRE_COD={receitaBruta:'receita_bruta',deducoes:'deducoes',custos:'custos',opex:'despesas_operacionais',financeiro:'resultado_financeiro'};
+function gruposComunsModelo(nomeReceita){
+  return [
+    {nome:nomeReceita, tipo:'receita', dre:DRE_COD.receitaBruta},
+    {nome:'Deduções', tipo:'despesa', dre:DRE_COD.deducoes, filhos:[
+      {nome:'Devoluções de vendas'},{nome:'Descontos comerciais'},{nome:'Tributos sobre faturamento'}]},
+    {nome:'Pessoal administrativo', tipo:'despesa', comportamento:'fixo', dre:DRE_COD.opex, filhos:[
+      {nome:'Salários'},{nome:'Encargos'},{nome:'Benefícios'},{nome:'Pró-labore'}]},
+    {nome:'Despesas administrativas', tipo:'despesa', comportamento:'fixo', dre:DRE_COD.opex, filhos:[
+      {nome:'Aluguel e condomínio'},{nome:'Água'},{nome:'Energia'},{nome:'Telefone e internet'},
+      {nome:'Contabilidade'},{nome:'Sistemas e assinaturas'},{nome:'Material de escritório'},{nome:'Limpeza e manutenção'}]},
+    {nome:'Despesas comerciais', tipo:'despesa', comportamento:'variavel', dre:DRE_COD.opex, filhos:[
+      {nome:'Publicidade'},{nome:'Comissões de vendas'},{nome:'Fretes de entrega'}]},
+    {nome:'Transporte', tipo:'despesa', comportamento:'variavel', dre:DRE_COD.opex, filhos:[
+      {nome:'Combustível'},{nome:'Manutenção de veículos'},{nome:'Viagens'}]},
+    {nome:'Despesas financeiras', tipo:'despesa', dre:DRE_COD.financeiro, filhos:[
+      {nome:'Tarifas bancárias'},{nome:'Taxas de cartão'},{nome:'Juros pagos'}]},
+    {nome:'Receitas financeiras', tipo:'receita', dre:DRE_COD.financeiro, filhos:[
+      {nome:'Rendimentos financeiros'}]},
+  ];
+}
+/* Movimentações PATRIMONIAIS (0030): mesma natureza contábil, sentidos diferentes — "Empréstimos
+   recebidos" é receita, "Amortização de empréstimos" é despesa, as duas patrimoniais. Nunca entram
+   na DRE nem na pendência de "sem mapeamento" (reforçado no banco: trg_mapeamento_so_resultado proíbe
+   vínculo de DRE para quem é patrimonial). Continuam aparecendo normalmente no financeiro/caixa —
+   isso nunca foi filtrado por categoria. Juros continuam à parte, em Resultado financeiro (resultado).  */
+function gruposPatrimoniais(){
+  return [
+    {nome:'Aportes de sócios', tipo:'receita', natureza:'patrimonial'},
+    {nome:'Empréstimos recebidos', tipo:'receita', natureza:'patrimonial'},
+    {nome:'Amortização de empréstimos (principal)', tipo:'despesa', natureza:'patrimonial'},
+    {nome:'Aquisição de bens (imobilizado)', tipo:'despesa', natureza:'patrimonial'},
+    {nome:'Distribuição de lucros', tipo:'despesa', natureza:'patrimonial'},
+  ];
+}
+const MODELOS_CATEGORIAS={
+  comercio:()=>[
+    ...gruposComunsModelo('Vendas de mercadorias'),
+    {nome:'Compras de mercadorias', tipo:'despesa', comportamento:'variavel', dre:null, natureza:'patrimonial',
+     obs:'Patrimonial (vira estoque, não despesa na hora da compra): fica fora da DRE e da pendência de fechamento. O custo do que foi efetivamente vendido (CMV) ainda não é calculado automaticamente — ver proposta de ajuste gerencial.',
+     filhos:[{nome:'Compras para revenda'},{nome:'Fretes sobre compras'},{nome:'Embalagens'}]},
+    ...gruposPatrimoniais(),
+  ],
+  servicos:()=>[
+    ...gruposComunsModelo('Prestação de serviços'),
+    {nome:'Custos dos serviços prestados', tipo:'despesa', comportamento:'variavel', dre:DRE_COD.custos, filhos:[
+      {nome:'Serviços terceirizados'},{nome:'Materiais consumidos nos serviços'},
+      {nome:'Mão de obra diretamente aplicada'},{nome:'Deslocamentos de atendimento'}]},
+    ...gruposPatrimoniais(),
+  ],
+};
+const CENTROS_CUSTO_SUGERIDOS=['Administrativo','Comercial','Operações'];
+const LIMITACAO_FORA_RESULTADO='Limitação que continua, não implementada nesta rodada: o custo da mercadoria '+
+  'EFETIVAMENTE VENDIDA (CMV) não é calculado automaticamente — "Compras de mercadorias" é patrimonial (vira '+
+  'estoque), mas o sistema não acompanha quantidade/custo unitário para saber quanto desse estoque já foi '+
+  'vendido. Isso exigiria um controle de estoque de verdade (fora do escopo desta rodada). Aportes, '+
+  'empréstimos, aquisição de bens e distribuição de lucros já ficam corretamente de fora da DRE (categoria '+
+  'patrimonial), sem virar pendência de fechamento.';
+
+let _dreItemIdsCache=null;
+async function dreItemIdPorCodigo(){
+  if(_dreItemIdsCache) return _dreItemIdsCache;
+  const { data,error }=await db.from('dre_structure_items').select('id,codigo').is('company_id',null);
+  if(error) throw error;
+  _dreItemIdsCache=Object.fromEntries((data||[]).map(r=>[r.codigo,r.id]));
+  return _dreItemIdsCache;
+}
+/* Plano de contas gerencial: cada grupo do modelo vira um GRUPO SINTÉTICO quando tem contas-filha
+   (só agrupa/soma; não aparece no lançamento) — as filhas (ou o próprio grupo, quando não tem
+   filha) são CONTAS ANALÍTICAS, as únicas que aparecem para lançar (ver categoriasAnaliticas()).
+   Centro de custo é dimensão separada, não é nível de categoria. */
+function previaModeloHTML(chave){
+  if(!chave||chave==='vazio') return '<div class="hint">Nenhuma categoria será criada agora. Dá para criar na mão, ou aplicar um modelo depois em "Empresas → Modelo de categorias".</div>';
+  const grupos=MODELOS_CATEGORIAS[chave]();
+  const linhas=grupos.map(g=>{
+    const ehGrupo=!!(g.filhos&&g.filhos.length);
+    const filhos=(g.filhos||[]).map(f=>`<li>${esc(f.nome)} <span class="pill" style="background:#eef6ee;color:#2f7a4f">conta de lançamento</span></li>`).join('');
+    const patrimonial=g.natureza==='patrimonial'?' <span class="pill" style="background:#f3eefc;color:#6b3fa0">patrimonial — fora da DRE, sem pendência</span>':'';
+    const semDre=(!g.dre&&g.natureza!=='patrimonial')?' <span class="pill" style="background:#fdf1e8;color:#a15c1f">sem vínculo de DRE</span>':'';
+    const rotulo=ehGrupo?' <span class="pill" style="background:#eef2fb;color:#3a5a9c">grupo sintético — não lança aqui</span>':' <span class="pill" style="background:#eef6ee;color:#2f7a4f">conta de lançamento</span>';
+    return `<li><b>${esc(g.nome)}</b> (${g.tipo==='receita'?'receita':'despesa'})${rotulo}${patrimonial}${semDre}${g.obs?`<div class="hint" style="margin:2px 0 4px">${esc(g.obs)}</div>`:''}${filhos?`<ul style="margin:2px 0 6px 18px">${filhos}</ul>`:''}</li>`;
+  }).join('');
+  return `<div class="hint" style="margin-bottom:10px">Plano de contas gerencial: <b>grupos sintéticos</b> só organizam/somam — o lançamento sempre vai numa <b>conta de lançamento</b> (sem filhas). Centro de custo continua uma dimensão separada, marcada por fora na hora do lançamento. Categoria <b>patrimonial</b> é aporte/empréstimo/bem/lucro — fica fora da DRE de propósito, mas aparece normal no financeiro e no caixa.</div>`+
+    `<div class="box" style="border-color:var(--amber);font-size:13px;margin-bottom:10px"><b>Isto NÃO é uma DRE completa.</b> Cobre as categorias mais comuns; o que está na limitação no fim fica de fora do resultado até existir um jeito melhor de calcular.</div>`+
+    `<div class="hint" style="margin-bottom:8px">Serão criadas estas categorias (edite ou apague qualquer uma depois):</div>`+
+    `<ul style="margin:0 0 10px 18px;line-height:1.5">${linhas}</ul>`+
+    `<div class="box" style="border-color:var(--amber);font-size:13px">${esc(LIMITACAO_FORA_RESULTADO)}</div>`;
+}
+function centrosCustoPickerHTML(){
+  return CENTROS_CUSTO_SUGERIDOS.map((nome,i)=>`<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+    <input type="checkbox" id="tplCcOn${i}" checked>
+    <input type="text" id="tplCcNome${i}" value="${esc(nome)}" style="flex:1;padding:6px 8px;border:1px solid var(--border);border-radius:6px"></label>`).join('');
+}
+function lerCentrosEscolhidos(){
+  const out=[];
+  CENTROS_CUSTO_SUGERIDOS.forEach((_,i)=>{
+    const on=document.getElementById('tplCcOn'+i), nome=document.getElementById('tplCcNome'+i);
+    if(on&&on.checked&&nome&&nome.value.trim()) out.push(nome.value.trim());
+  });
+  return out;
+}
+/* Aplica um modelo a UMA empresa: só acrescenta. Categoria/centro de custo já existente (mesmo nome,
+   mesmo tipo, mesmo pai) nunca é recriado nem perde o vínculo de DRE que já tinha — o upsert de DRE só
+   roda para quem foi criado NESTA chamada. Repetir a mesma aplicação não duplica nada. */
+async function aplicarModeloCategorias(co, chave, centros){
+  const relatorio={categorias_criadas:0,categorias_existentes:0,mapeamentos:0,centros_criados:0,centros_existentes:0};
+  if(chave && chave!=='vazio'){
+    const dreIds=await dreItemIdPorCodigo();
+    const grupos=MODELOS_CATEGORIAS[chave]();
+    const { data:existentesRaw, error:errCat }=await db.from('categories').select('id,nome,tipo,parent_id').eq('company_id',co);
+    if(errCat) throw errCat;
+    const existentes=existentesRaw||[];
+    const acha=(nome,tipo,parentId)=>existentes.find(c=>c.tipo===tipo && (c.parent_id||null)===(parentId||null) && c.nome.trim().toLowerCase()===nome.trim().toLowerCase());
+    const criarOuAchar=async (nome,tipo,comportamento,parentId,natureza)=>{
+      const ja=acha(nome,tipo,parentId);
+      if(ja) return {rec:ja,novo:false};
+      const payload={company_id:co,nome,tipo,comportamento:comportamento||null,parent_id:parentId||null};
+      if(natureza) payload.natureza_contabil=natureza;
+      const { data,error }=await db.from('categories').insert(payload).select().single();
+      if(error) throw error;
+      existentes.push(data);
+      return {rec:data,novo:true};
+    };
+    const mapear=async (categoriaId,codigo)=>{
+      if(!codigo) return;
+      const { error }=await db.from('dre_category_mappings').upsert({company_id:co,categoria_id:categoriaId,dre_item_id:dreIds[codigo]},{onConflict:'company_id,categoria_id'});
+      if(!error) relatorio.mapeamentos++;
+    };
+    for(const g of grupos){
+      const { rec:catPai, novo:paiNovo }=await criarOuAchar(g.nome,g.tipo,g.comportamento,null,g.natureza);
+      relatorio[paiNovo?'categorias_criadas':'categorias_existentes']++;
+      if(paiNovo && g.natureza!=='patrimonial') await mapear(catPai.id, g.dre);
+      for(const f of (g.filhos||[])){
+        const { rec:filho, novo:filhoNovo }=await criarOuAchar(f.nome,g.tipo,g.comportamento,catPai.id,g.natureza);
+        relatorio[filhoNovo?'categorias_criadas':'categorias_existentes']++;
+        if(filhoNovo && g.natureza!=='patrimonial') await mapear(filho.id, f.dre||g.dre);
+      }
+    }
+  }
+  if(centros && centros.length){
+    const { data:ccRaw, error:errCc }=await db.from('cost_centers').select('id,nome').eq('company_id',co);
+    if(errCc) throw errCc;
+    const ccExistentes=new Set((ccRaw||[]).map(c=>c.nome.trim().toLowerCase()));
+    for(const nome of centros){
+      if(ccExistentes.has(nome.trim().toLowerCase())){ relatorio.centros_existentes++; continue; }
+      const { error }=await db.from('cost_centers').insert({company_id:co,nome});
+      if(error) throw error;
+      relatorio.centros_criados++;
+    }
+  }
+  return relatorio;
+}
+function abrirModeloCategorias(empresa, criadaAgora){
+  const nome=empresa.nome_fantasia||empresa.razao_social;
+  $('modalRoot').innerHTML=`<div class="overlay"><div class="modal lg">
+    <div class="modal-h"><h2>Modelo de categorias — ${esc(nome)}</h2><button class="x" id="mx">×</button></div>
+    <div class="modal-b">
+      ${criadaAgora?'<div class="hint" style="margin-bottom:10px">Empresa criada. Escolha como começar as categorias (pode pular e cadastrar na mão depois).</div>'
+        :'<div class="hint" style="margin-bottom:10px">Só acrescenta: categorias, centros de custo e vínculos de DRE já existentes nesta empresa não são alterados nem duplicados.</div>'}
+      <div class="field"><label>Modelo</label><select id="tplModelo">
+        <option value="vazio">Começar vazio (sem categorias prontas)</option>
+        <option value="comercio">Comércio/Distribuidora</option>
+        <option value="servicos">Serviços/BPO</option>
+      </select></div>
+      <div id="tplPrevia" style="margin:12px 0"></div>
+      <div style="margin-top:4px"><b>Centros de custo (opcional)</b></div>
+      <div class="hint" style="margin-bottom:6px">Marque, desmarque ou renomeie antes de criar.</div>
+      <div id="tplCcArea">${centrosCustoPickerHTML()}</div>
+    </div>
+    <div class="modal-f"><button class="btn ghost" id="mCancel">${criadaAgora?'Pular':'Cancelar'}</button><button class="btn" id="mSave">Aplicar</button></div>
+  </div></div>`;
+  const atualizarPrevia=()=>{ $('tplPrevia').innerHTML=previaModeloHTML($('tplModelo').value); };
+  $('tplModelo').onchange=atualizarPrevia; atualizarPrevia();
+  $('mx').onclick=$('mCancel').onclick=()=>{ closeModal(); if(criadaAgora) toast('Empresa criada sem modelo de categorias.'); };
+  $('mSave').onclick=async ()=>{
+    const chave=$('tplModelo').value, centros=lerCentrosEscolhidos();
+    $('mSave').disabled=true; $('mSave').textContent='Aplicando…';
+    try{
+      const r=await aplicarModeloCategorias(empresa.id, chave, centros);
+      closeModal();
+      const existiam=r.categorias_existentes+r.centros_existentes;
+      toast(`Pronto: ${r.categorias_criadas} categoria(s) e ${r.centros_criados} centro(s) de custo criados`+(existiam?` (${existiam} já existiam, preservados)`:'')+'.');
+    }catch(e){
+      $('mSave').disabled=false; $('mSave').textContent='Aplicar';
+      toast('Erro ao aplicar o modelo: '+(e.message||e),'err');
+    }
+  };
+}
 async function renderEmpresas(){
   $('main').innerHTML=`<div class="page-h"><h1>Empresas</h1><div class="spacer"></div>
     <button class="btn" id="btnNovaEmp">+ Nova empresa</button></div>
@@ -3078,11 +3400,12 @@ function drawEmpresas(){
     <td>${esc(c.cnpj||'—')}</td>
     <td>${esc([c.cidade,c.estado].filter(Boolean).join('/')||'—')}</td>
     <td>${statusPill(c.status)}</td>
-    <td><div class="act"><button class="lnk" data-users="${i}">Usuários</button><button class="lnk" data-edit="${i}">Editar</button>${meuPerfil==='administrador'?`<button class="lnk del" data-limpar="${i}">Limpar movimentação</button>`:''}<button class="lnk del" data-del="${i}">Excluir</button></div></td></tr>`).join('');
+    <td><div class="act"><button class="lnk" data-users="${i}">Usuários</button><button class="lnk" data-modelo="${i}">Modelo de categorias</button><button class="lnk" data-edit="${i}">Editar</button>${meuPerfil==='administrador'?`<button class="lnk del" data-limpar="${i}">Limpar movimentação</button>`:''}<button class="lnk del" data-del="${i}">Excluir</button></div></td></tr>`).join('');
   $('empArea').innerHTML=`<div class="panel"><table><thead><tr><th>Empresa</th><th>CNPJ</th><th>Cidade/UF</th><th>Status</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`;
   $('empArea').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openEmpForm(empRows[+b.dataset.edit]));
   $('empArea').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>delEmpresa(empRows[+b.dataset.del]));
   $('empArea').querySelectorAll('[data-users]').forEach(b=>b.onclick=()=>openEmpUsers(empRows[+b.dataset.users]));
+  $('empArea').querySelectorAll('[data-modelo]').forEach(b=>b.onclick=()=>abrirModeloCategorias(empRows[+b.dataset.modelo], false));
   $('empArea').querySelectorAll('[data-limpar]').forEach(b=>b.onclick=()=>{ limpEmpId=empRows[+b.dataset.limpar].id; setView('limpar-movimentacao'); });
 }
 
@@ -3194,13 +3517,14 @@ function openEmpForm(rec){
     if(!payload.razao_social){ toast('Informe a razão social.','err'); return; }
     $('mSave').disabled=true; $('mSave').textContent='Salvando…';
     let res;
-    if(creating) res=await db.from('companies').insert(payload);
+    if(creating) res=await db.from('companies').insert(payload).select().single();
     else res=await db.from('companies').update(payload).eq('id',rec.id);
     $('mSave').disabled=false; $('mSave').textContent='Salvar';
     if(res.error){ toast('Erro: '+res.error.message,'err'); return; }
     closeModal(); toast('Empresa '+(creating?'criada!':'atualizada!'));
     await loadCompanies();   // atualiza o seletor do topo
     loadEmpresas();
+    if(creating && res.data) abrirModeloCategorias(res.data, true);
   };
 }
 async function delEmpresa(rec){
@@ -4664,7 +4988,7 @@ function baixarCsv(arquivo, titulo, head, rows){
 const COMP_LBL={fixo:'Fixo',variavel:'Variável'};
 function compPill(c, herdado){
   if(!c) return '<span style="color:var(--muted)">não classificado</span>';
-  return `<span class="pill ${c==='fixo'?'st-a_pagar':'st-recebido_parcial'}" ${herdado?'style="opacity:.6" title="Herdado da categoria-pai"':''}>${COMP_LBL[c]}${herdado?' (do pai)':''}</span>`;
+  return `<span class="pill ${c==='fixo'?'st-a_pagar':'st-recebido_parcial'}" ${herdado?'style="opacity:.6" title="Herdado do grupo sintético"':''}>${COMP_LBL[c]}${herdado?' (do grupo)':''}</span>`;
 }
 async function openFixoVariavel(){
   const { data, error }=await scopeQ(db.from('categories').select('id,nome,parent_id,comportamento,company_id').eq('tipo','despesa')).order('nome');
@@ -4679,7 +5003,7 @@ async function openFixoVariavel(){
     <div class="modal-h"><h2>Custo fixo × variável</h2><button class="x" id="mx">×</button></div>
     <div class="modal-b"><div class="box"><b>Variável</b> = acompanha o volume de vendas/serviços (insumos, comissões, frete, impostos sobre venda).
       <b>Fixo</b> = existe mesmo sem vender (aluguel, salários administrativos, contabilidade, sistemas).<br>
-      Categoria filha em branco <b>herda do pai</b>. Isso alimenta a margem de contribuição e o ponto de equilíbrio nos Indicadores.</div>
+      Conta sem classificação própria <b>herda do grupo sintético</b>. Isso alimenta a margem de contribuição e o ponto de equilíbrio nos Indicadores.</div>
       <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center"><span id="fvResumo" style="font-size:13px;margin-right:auto"></span></div>
       <div style="max-height:52vh;overflow-y:auto"><table><thead><tr>${companyId?'':'<th>Empresa</th>'}<th>Categoria de despesa</th><th style="width:230px">Comportamento</th></tr></thead><tbody id="fvBody"></tbody></table></div>
     </div>
@@ -4690,7 +5014,7 @@ async function openFixoVariavel(){
     $('fvBody').innerHTML=ordem.map(c=>{ const filho=c.parent_id&&byId[c.parent_id]; const pai=filho?novo[c.parent_id]:'';
       return `<tr>${companyId?'':`<td>${esc(coName(c.company_id))}</td>`}<td>${filho?`&nbsp;&nbsp;↳ ${esc(c.nome)}`:`<b>${esc(c.nome)}</b>`}</td>
       <td><select data-fv="${c.id}">
-        <option value="">${filho?(pai?`herda do pai (${COMP_LBL[pai]})`:'herda do pai (não classificado)'):'— não classificado —'}</option>
+        <option value="">${filho?(pai?`herda do grupo (${COMP_LBL[pai]})`:'herda do grupo (não classificado)'):'— não classificado —'}</option>
         <option value="fixo" ${novo[c.id]==='fixo'?'selected':''}>Fixo</option>
         <option value="variavel" ${novo[c.id]==='variavel'?'selected':''}>Variável</option></select></td></tr>`; }).join('');
     $('fvBody').querySelectorAll('[data-fv]').forEach(s=>s.onchange=()=>{ novo[s.dataset.fv]=s.value; const temFilhos=cats.some(c=>c.parent_id===s.dataset.fv); if(temFilhos) draw(); else resumo(); });
@@ -5522,7 +5846,7 @@ async function renderAlertasCfg(){
 const EXP_DATASETS=[
   ['vw_contas_receber','Contas a receber (parcelas)'],['vw_contas_pagar','Contas a pagar (parcelas)'],
   ['bank_transactions','Movimentos bancários'],['conciliacao_itens','Conciliações (itens)'],['customers','Clientes'],['suppliers','Fornecedores'],
-  ['categories','Categorias'],['cost_centers','Centros de custo'],['financial_accounts','Contas financeiras'],['recurring_entries','Recorrentes'],
+  ['categories','Plano de contas'],['cost_centers','Centros de custo'],['financial_accounts','Contas financeiras'],['recurring_entries','Recorrentes'],
   ['conciliation_rules','Regras de conciliação'],['import_batches','Lotes de importação'],['rateio_centro_custo','Rateios'],['periodos_fechados','Meses fechados'],
 ];
 // CSV genérico de linhas (todas as colunas); listas vêm completas (paginação automática do cliente)
