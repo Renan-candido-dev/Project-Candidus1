@@ -582,7 +582,7 @@ const MENU_TODOS = [...MENU_IMEDIATO, ...MENU.flatMap(g=>g.items)];
 function viewMeta(v){ return MENU_TODOS.find(it=>it.view===v) || null; }
 function groupFor(v){ return MENU.find(g=>g.items.some(it=>it.view===v)); }
 const menuAllowed = it => !it.admin || meuPerfil==='administrador';
-const APP_VERSAO='2026.11.28-v2s4c.2 · Plano de contas: cadastro rápido exige classificação de DRE antes do lançamento (homologado)';  // muda a cada entrega: confira no rodapé do menu
+const APP_VERSAO='2026.11.29-v2s4c.3 · Conciliação: estorno de baixa manual separado de desconciliar extrato (prevenção do órfão da Caixinhos)';  // muda a cada entrega: confira no rodapé do menu
 let navQuery='', navExpanded=null;
 function navItemNode(it, groupLabel){
   const cls='nav-item '+(it.soon?'soon':'link')+(it.view===currentView?' active':'');
@@ -3892,7 +3892,7 @@ async function loadConciliacao(){
       const bR=$('cncRegras'); if(bR){ bR.style.display=concState.regras.size?'':'none'; bR.textContent=`Aplicar regras (${concState.regras.size})`; }
       drawConciliar();
     } else {
-      const { data:bts, error }=await scopeQ(db.from('bank_transactions').select('id,data,descricao,valor,tipo,juros,multa,desconto,receivable_installment_id,payable_installment_id, conciliation_rules(nome), conciliacao_itens(valor,receivable_installments(numero,total_parcelas,receivables(descricao)),payable_installments(numero,total_parcelas,payables(descricao)))').eq('conciliado',true)).order('data',{ascending:false});
+      const { data:bts, error }=await scopeQ(db.from('bank_transactions').select('id,data,descricao,valor,tipo,juros,multa,desconto,receivable_installment_id,payable_installment_id,origem, conciliation_rules(nome), conciliacao_itens(valor,receivable_installments(numero,total_parcelas,receivables(descricao)),payable_installments(numero,total_parcelas,payables(descricao)))').eq('conciliado',true)).order('data',{ascending:false});
       if(error) throw error;
       concState.conc=bts||[]; drawConciliados();
     }
@@ -4181,17 +4181,27 @@ function drawConciliados(){
     const aj=[]; if(Number(bt.juros)) aj.push('juros '+money(bt.juros)); if(Number(bt.multa)) aj.push('multa '+money(bt.multa)); if(Number(bt.desconto)) aj.push('desconto '+money(bt.desconto));
     if(aj.length) contas+=`<div style="font-size:12px;color:var(--muted)">${aj.join(' · ')}</div>`;
     if(bt.conciliation_rules) contas+=`<div style="font-size:12px;color:var(--muted)">via regra: ${esc(bt.conciliation_rules.nome)}</div>`;
+    const ehBaixa=itens.length===0 && bt.origem!=='importado' && (bt.payable_installment_id||bt.receivable_installment_id);
+    const lbl=ehBaixa?'Estornar':'Desfazer';
     return `<tr>
     <td>${fmtDate(bt.data)}</td><td>${esc(bt.descricao)}</td>
     <td class="r" style="color:${bt.tipo==='entrada'?'var(--green)':'var(--red)'}">${bt.tipo==='entrada'?'+':'−'} ${money(bt.valor)}</td>
     <td><span class="pill st-recebido">${bt.tipo==='entrada'?'Receber':'Pagar'}</span></td>
     <td style="font-size:13px">${contas}</td>
-    <td><button class="lnk del" data-undo="${i}">Desfazer</button></td></tr>`; }).join('');
+    <td><button class="lnk del" data-undo="${i}">${lbl}</button></td></tr>`; }).join('');
   $('cncArea').innerHTML=`<div class="panel"><table><thead><tr><th>Data</th><th>Movimento</th><th class="r">Valor</th><th>Tipo</th><th>Contas</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   $('cncArea').querySelectorAll('[data-undo]').forEach(b=>b.onclick=async ()=>{
     const bt=bts[+b.dataset.undo];
-    const n=(bt.conciliacao_itens||[]).length;
-    if(n>1){ const ok=await confirmModal({titulo:'Desfazer conciliação',texto:`Este movimento baixou ${n} contas. Todas voltam a ficar em aberto. Confirmar?`,ok:'Desfazer',perigo:true}); if(!ok) return; }
+    const itens=bt.conciliacao_itens||[];
+    const ehBaixa=itens.length===0 && bt.origem!=='importado' && (bt.payable_installment_id||bt.receivable_installment_id);
+    if(ehBaixa){
+      // movimento sintético de baixa (não é extrato real): só estornar_baixa apaga o movimento certo
+      const tipo=bt.tipo==='entrada'?'receber':'pagar', instId=bt.receivable_installment_id||bt.payable_installment_id;
+      if(!await confirmModal({titulo:'Estornar '+(tipo==='receber'?'recebimento':'pagamento'),texto:'Isso desfaz o lançamento desta parcela (volta a em aberto e remove o movimento do caixa). Confirmar?',ok:'Estornar',perigo:true})) return;
+      const { error }=await db.rpc('estornar_baixa',{p_installment_id:instId,p_tipo:tipo});
+      if(error){ toast('Erro: '+error.message,'err'); return; } toast('Estornado.'); loadConciliacao(); return;
+    }
+    if(itens.length>1){ const ok=await confirmModal({titulo:'Desfazer conciliação',texto:`Este movimento baixou ${itens.length} contas. Todas voltam a ficar em aberto. Confirmar?`,ok:'Desfazer',perigo:true}); if(!ok) return; }
     const { error }=await db.rpc('desconciliar_movimento',{ p_bank_transaction_id:bt.id });
     if(error){ toast('Erro: '+error.message,'err'); return; } toast('Conciliação desfeita.'); loadConciliacao();
   });
