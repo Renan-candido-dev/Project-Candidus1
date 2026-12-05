@@ -339,10 +339,11 @@ textarea{resize:vertical}
   .cadgrid{grid-template-columns:1fr}
   .topbar{gap:8px;padding:0 10px}
   .topbar .name{display:none}
-  .company-pick{padding:2px 7px}
+  .company-pick{padding:2px 7px;flex-shrink:0}
   .company-pick select{max-width:92px}
   .user{gap:4px}
   .user .email{display:none}
+  .user .perfil-tag{display:none}
   .user .out{padding:6px 9px;font-size:11.5px}
   .main{padding:18px 14px}
   #app.nav-open .side{width:230px}
@@ -379,7 +380,16 @@ textarea{resize:vertical}
 .somente-leitura [data-undo],.somente-leitura [data-redit],.somente-leitura [data-rtog],.somente-leitura [data-rdel],
 .somente-leitura [data-fcreabrir],.somente-leitura [data-fcfechar],.somente-leitura #rbTimer,.somente-leitura #rbApontar,
 .somente-leitura #rbCustoSalvar,.somente-leitura [data-rbct],.somente-leitura [data-rbdel],.somente-leitura [data-exdesf],
-.somente-leitura #exReg,.somente-leitura #acSalvar,.somente-leitura #blGo{display:none!important}
+.somente-leitura #exReg,.somente-leitura #acSalvar,.somente-leitura #blGo,
+.somente-leitura #btnEstNovoItem,.somente-leitura [data-ed],.somente-leitura [data-tg],.somente-leitura [data-est],
+.somente-leitura #ecForNovo,.somente-leitura #ecCatNovo,.somente-leitura #ecCCNovo,.somente-leitura #ecAddItem,
+.somente-leitura [data-rm],.somente-leitura #ecSalvar,.somente-leitura #esdSalvar,
+.somente-leitura [data-ft],.somente-leitura #ftAdd,
+.somente-leitura #evAddItem,.somente-leitura #evCliNovo,.somente-leitura #evCatReceitaNovo,.somente-leitura #evCatCmvNovo,.somente-leitura #evSalvar,
+.somente-leitura [data-vcorr],.somente-leitura [data-vest],.somente-leitura [data-vdev],
+.somente-leitura #dvCatDeducaoNovo,.somente-leitura #dvSalvar,
+.somente-leitura [data-dc],.somente-leitura #dcCatDifNovo,.somente-leitura #dcSalvar,
+.somente-leitura #crCompensar,.somente-leitura [data-desfazer],.somente-leitura #cpSalvar{display:none!important}
 .somente-leitura select.stsel,.somente-leitura input[data-chk],.somente-leitura input[data-meta]{pointer-events:none;opacity:.6}
 .user .perfil-tag{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:#1d3a52;color:#cdd8e3;white-space:nowrap}
 .user .perfil-tag.ro{background:#7c5a0b;color:#fde68a}
@@ -564,6 +574,9 @@ const MENU = [
     {icon:'folder',label:'Documentos',view:'documentos'},
     {icon:'trend',label:'Rentabilidade do BPO',view:'rentabilidade'},
   ]},
+  {gid:'estoque', g:'Produtos e Estoque', gicon:'grid', items:[
+    {icon:'grid',label:'Produtos e Estoque',view:'estoque'},
+  ]},
   {gid:'cadastros', g:'Cadastros', gicon:'grid', items:[
     {icon:'users',label:'Clientes',view:'clientes'},
     {icon:'truck',label:'Fornecedores',view:'fornecedores'},
@@ -582,7 +595,7 @@ const MENU_TODOS = [...MENU_IMEDIATO, ...MENU.flatMap(g=>g.items)];
 function viewMeta(v){ return MENU_TODOS.find(it=>it.view===v) || null; }
 function groupFor(v){ return MENU.find(g=>g.items.some(it=>it.view===v)); }
 const menuAllowed = it => !it.admin || meuPerfil==='administrador';
-const APP_VERSAO='2026.11.29-v2s4c.3 · Conciliação: estorno de baixa manual separado de desconciliar extrato (prevenção do órfão da Caixinhos)';  // muda a cada entrega: confira no rodapé do menu
+const APP_VERSAO='2026.12.05-v2s4e.2 · Produtos e Estoque: ficha técnica, venda com modo explícito e CMV, correção/estorno/devolução separados, créditos (compensação e reversão), devolução de compra, origem na DRE — migrações 0031+0033-0037 aplicadas em produção (backup pós-aplicação restaurado e verificado)';  // muda a cada entrega: confira no rodapé do menu
 let navQuery='', navExpanded=null;
 function navItemNode(it, groupLabel){
   const cls='nav-item '+(it.soon?'soon':'link')+(it.view===currentView?' active':'');
@@ -653,7 +666,7 @@ async function toggleFav(v){
   }
   renderMenu();
 }
-function setView(v){ currentView=v; navExpanded=groupFor(v)?.gid||navExpanded; if(navQuery){ navQuery=''; const si=$('navSearch'); if(si) si.value=''; } renderMenu(); const bp=document.getElementById('bellPanel'); if(bp) bp.remove(); if(v==='dashboard')Promise.resolve(renderDashboard()).then(injetarAlertasDashboard); else if(v==='alertas')renderAlertas(); else if(v==='exportar')renderExportar(); else if(v==='auditoria')renderAuditoria(); else if(v==='projecao')renderProjecao(); else if(v==='fechamento')renderFechamento(); else if(v==='relatorio')renderRelatorio(); else if(v==='rentabilidade')renderRentabilidade(); else if(v==='extrato')renderExtrato(); else if(v==='contas-receber')renderContasReceber(); else if(v==='contas-pagar')renderContasPagar(); else if(v==='categorias')renderCategorias(); else if(v==='fluxo-caixa')renderFluxo(); else if(v==='cartoes')renderCartoes(); else if(v==='importar')renderImportar(); else if(v==='conciliacao')renderConciliacao(); else if(v==='baixa-lote')renderBaixaLote(); else if(v==='recorrentes')renderRecorrentes(); else if(v==='dda')renderDda(); else if(v==='seguranca')renderSegurancaConta(); else if(v==='pendencias')renderPendencias(); else if(v==='tarefas')renderTarefas(); else if(v==='documentos')renderDocumentos(); else if(v==='dre')renderDre(); else if(v==='custos')renderCustos(); else if(v==='orcamento')renderOrcamento(); else if(v==='realizado-orcado')renderRxO(); else if(v==='indicadores')renderIndicadores(); else if(v==='empresas')renderEmpresas(); else if(v==='limpar-movimentacao')renderLimparMov(); else if(['clientes','fornecedores','centros-custo','contas-financeiras'].includes(v))renderCadastro(v); }
+function setView(v){ currentView=v; navExpanded=groupFor(v)?.gid||navExpanded; if(navQuery){ navQuery=''; const si=$('navSearch'); if(si) si.value=''; } renderMenu(); const bp=document.getElementById('bellPanel'); if(bp) bp.remove(); if(v==='dashboard')Promise.resolve(renderDashboard()).then(injetarAlertasDashboard); else if(v==='alertas')renderAlertas(); else if(v==='exportar')renderExportar(); else if(v==='auditoria')renderAuditoria(); else if(v==='projecao')renderProjecao(); else if(v==='fechamento')renderFechamento(); else if(v==='relatorio')renderRelatorio(); else if(v==='rentabilidade')renderRentabilidade(); else if(v==='extrato')renderExtrato(); else if(v==='contas-receber')renderContasReceber(); else if(v==='contas-pagar')renderContasPagar(); else if(v==='categorias')renderCategorias(); else if(v==='fluxo-caixa')renderFluxo(); else if(v==='cartoes')renderCartoes(); else if(v==='importar')renderImportar(); else if(v==='conciliacao')renderConciliacao(); else if(v==='baixa-lote')renderBaixaLote(); else if(v==='recorrentes')renderRecorrentes(); else if(v==='dda')renderDda(); else if(v==='seguranca')renderSegurancaConta(); else if(v==='pendencias')renderPendencias(); else if(v==='tarefas')renderTarefas(); else if(v==='documentos')renderDocumentos(); else if(v==='dre')renderDre(); else if(v==='custos')renderCustos(); else if(v==='orcamento')renderOrcamento(); else if(v==='realizado-orcado')renderRxO(); else if(v==='indicadores')renderIndicadores(); else if(v==='empresas')renderEmpresas(); else if(v==='limpar-movimentacao')renderLimparMov(); else if(v==='estoque')renderEstoque(); else if(['clientes','fornecedores','centros-custo','contas-financeiras'].includes(v))renderCadastro(v); }
 
 function showLoginMsg(t,type='err'){ $('loginMsg').innerHTML=`<div class="msg ${type}">${t}</div>`; }
 function applyTheme(t){ document.body.classList.toggle('dark', t==='dark'); const b=$('themeToggle'); if(b) b.textContent = t==='dark'?'☀️':'🌙'; }
@@ -1697,6 +1710,920 @@ async function delCad(key,rec){
   toast('Excluído.'); loadCad(key);
 }
 
+/* ---------- PRODUTOS E ESTOQUE (0031 — piloto local; motor numérico aprovado no commit fb669bb, só
+   em banco local). Esta tela não autoriza aplicar a migração no candidus-teste, em produção, nem
+   publicar — fluxo local primeiro, por pedido explícito. ---------- */
+const EST_TIPO_LABEL={produto:'Produto',ingrediente:'Ingrediente',embalagem:'Embalagem'};
+const EST_MOV_LABEL={
+  saldo_inicial:'Saldo inicial', entrada_compra:'Entrada (compra)', entrada_ajuste:'Entrada (ajuste)',
+  entrada_devolucao_venda:'Entrada (devolução de venda)', saida_venda:'Saída (venda)',
+  saida_consumo:'Saída (consumo)', saida_perda:'Saída (perda)', saida_ajuste:'Saída (ajuste)',
+  saida_devolucao_compra:'Saída (devolução de compra)',
+};
+let estState={ tab:'itens' };
+let estItens=[], estSaldoRows=[], estItensAtivosCache=[], estCompraChave=null, estCompraRows=[];
+const EST_TIPOS_ESTORNAVEIS=['entrada_compra','entrada_ajuste','saida_ajuste'];
+function estRestricoesHTML(){
+  return `<div class="hint" style="margin-bottom:14px"><b>Piloto local — ainda não aplicado no
+    candidus-teste nem em produção.</b> Venda (revenda ou preparo por ficha técnica) reconhece CMV na
+    DRE; correção de registro, estorno rápido e devolução comercial ficam em ações separadas, cada uma
+    com sua explicação; crédito do cliente/fornecedor é compensado automaticamente quando possível, ou
+    fica como pendência explícita na aba Créditos — o acerto de dinheiro em si é sempre manual. Estorno
+    rápido do estoque continua só no último movimento do item, quando ele é compra, ajuste ou venda (pela
+    função certa).</div>`;
+}
+async function renderEstoque(){
+  $('main').innerHTML=`<div class="page-h"><h1>Produtos e Estoque</h1><span class="scope">${companyId?'':'· todas as empresas'}</span><div class="spacer"></div></div>
+    ${estRestricoesHTML()}
+    <div class="seg" style="max-width:980px;margin-bottom:18px;flex-wrap:wrap">
+      <button type="button" data-etab="itens" class="${estState.tab==='itens'?'on':''}">Itens</button>
+      <button type="button" data-etab="saldo" class="${estState.tab==='saldo'?'on':''}">Saldo e extrato</button>
+      <button type="button" data-etab="compra" class="${estState.tab==='compra'?'on':''}">Compra</button>
+      <button type="button" data-etab="devcompra" class="${estState.tab==='devcompra'?'on':''}">Devolver compra</button>
+      <button type="button" data-etab="venda" class="${estState.tab==='venda'?'on':''}">Venda</button>
+      <button type="button" data-etab="vendas" class="${estState.tab==='vendas'?'on':''}">Vendas</button>
+      <button type="button" data-etab="saida" class="${estState.tab==='saida'?'on':''}">Saída</button>
+      <button type="button" data-etab="creditos" class="${estState.tab==='creditos'?'on':''}">Créditos</button>
+    </div>
+    <div id="estArea"><div class="loading">Carregando…</div></div>`;
+  $('main').querySelectorAll('[data-etab]').forEach(b=>b.onclick=()=>{ estState.tab=b.dataset.etab; renderEstoque(); });
+  if(estState.tab==='itens') await loadEstItens();
+  else if(estState.tab==='saldo') await loadEstSaldo();
+  else if(estState.tab==='compra') await renderEstCompraForm();
+  else if(estState.tab==='devcompra') await renderEstDevCompraForm();
+  else if(estState.tab==='venda') await renderEstVendaForm();
+  else if(estState.tab==='vendas') await loadEstVendasList();
+  else if(estState.tab==='saida') await renderEstSaidaForm();
+  else if(estState.tab==='creditos') await renderEstCreditos();
+}
+
+/* ----- Itens (cadastro) ----- */
+async function loadEstItens(){
+  $('estArea').innerHTML=`<div class="page-h" style="margin:0 0 10px"><div class="spacer"></div><button class="btn" id="btnEstNovoItem">+ Novo item</button></div><div id="estItensBody"><div class="loading">Carregando…</div></div>`;
+  $('btnEstNovoItem').onclick=()=>openEstItemForm(null);
+  try{
+    const { data, error }=await scopeQ(db.from('estoque_itens').select('id,company_id,codigo,nome,tipo,unidade,estoque_minimo,ativo,companies(nome_fantasia,razao_social)')).order('tipo').order('nome');
+    if(error) throw error;
+    estItens=data||[];
+    drawEstItens();
+  }catch(err){ $('estItensBody').innerHTML=`<div class="panel"><div class="empty">Erro ao carregar.<br><small>${esc(err.message||err)}</small></div></div>`; }
+}
+function drawEstItens(){
+  if(!estItens.length){ $('estItensBody').innerHTML='<div class="panel"><div class="empty">Nenhum item cadastrado.</div></div>'; return; }
+  const body=estItens.map(it=>`<tr>
+    <td>${esc(it.codigo||'—')}</td><td>${esc(it.nome)}</td><td>${EST_TIPO_LABEL[it.tipo]||it.tipo}</td>
+    <td>${esc(it.unidade)}</td><td class="r">${Number(it.estoque_minimo||0)}</td>
+    ${companyId?'':`<td>${esc(it.companies?(it.companies.nome_fantasia||it.companies.razao_social):'—')}</td>`}
+    <td><span class="pill ${it.ativo?'st-quitado':'st-cancelado'}">${it.ativo?'Ativo':'Inativo'}</span></td>
+    <td><div class="act"><button class="mini" data-ed="${it.id}">Editar</button>${it.tipo==='produto'?`<button class="mini" data-ft="${it.id}">Ficha técnica</button>`:''}<button class="lnk ${it.ativo?'del':''}" data-tg="${it.id}">${it.ativo?'Desativar':'Ativar'}</button></div></td></tr>`).join('');
+  $('estItensBody').innerHTML=`<div class="panel"><div style="overflow-x:auto"><table>
+    <thead><tr><th>Código</th><th>Nome</th><th>Tipo</th><th>Unidade</th><th class="r">Estoque mínimo</th>
+      ${companyId?'':'<th>Empresa</th>'}<th>Situação</th><th></th></tr></thead>
+    <tbody>${body}</tbody></table></div></div>`;
+  $('estItensBody').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>openEstItemForm(estItens.find(x=>x.id===b.dataset.ed)));
+  $('estItensBody').querySelectorAll('[data-ft]').forEach(b=>b.onclick=()=>openEstFichaTecnica(estItens.find(x=>x.id===b.dataset.ft)));
+  $('estItensBody').querySelectorAll('[data-tg]').forEach(b=>b.onclick=async ()=>{
+    const it=estItens.find(x=>x.id===b.dataset.tg); if(!it) return;
+    const ok=await confirmModal({titulo:it.ativo?'Desativar item':'Ativar item',
+      texto:it.ativo?`Desativar "${it.nome}"? Ele deixa de aparecer no saldo e nas telas de compra/saída.`:`Ativar "${it.nome}" de novo?`,
+      ok:it.ativo?'Desativar':'Ativar',perigo:it.ativo});
+    if(!ok) return;
+    const { error }=await db.from('estoque_itens').update({ativo:!it.ativo}).eq('id',it.id);
+    if(error){ toast('Erro: '+error.message,'err'); return; }
+    toast(it.ativo?'Item desativado.':'Item ativado.'); loadEstItens();
+  });
+}
+async function openEstItemForm(rec){
+  const creating=!rec;
+  const defaultCo=rec?rec.company_id:(companyId||(companies[0]&&companies[0].id)||'');
+  $('modalRoot').innerHTML=`<div class="overlay"><div class="modal sm">
+    <div class="modal-h"><h2>${creating?'Novo item':'Editar item'}</h2><button class="x" id="mx">×</button></div>
+    <div class="modal-b">
+      ${creating?`<div class="field"><label>Empresa *</label><select id="eiCo">${companies.map(c=>`<option value="${c.id}" ${c.id===defaultCo?'selected':''}>${esc(c.nome_fantasia||c.razao_social)}</option>`).join('')}</select></div>`:''}
+      <div class="row2">
+        <div class="field"><label>Tipo *</label><select id="eiTipo">
+          <option value="produto" ${rec?(rec.tipo==='produto'?'selected':''):'selected'}>Produto</option>
+          <option value="ingrediente" ${rec&&rec.tipo==='ingrediente'?'selected':''}>Ingrediente</option>
+          <option value="embalagem" ${rec&&rec.tipo==='embalagem'?'selected':''}>Embalagem</option></select></div>
+        <div class="field"><label>Código</label><input id="eiCodigo" value="${esc(rec?(rec.codigo||''):'')}" placeholder="opcional"></div>
+      </div>
+      <div class="field"><label>Nome *</label><input id="eiNome" value="${esc(rec?rec.nome:'')}" placeholder="ex: Farinha de trigo"></div>
+      <div class="row2">
+        <div class="field"><label>Unidade *</label><input id="eiUnidade" value="${esc(rec?rec.unidade:'')}" placeholder="ex: kg, un, L">
+          ${rec?'<div class="hint" style="margin-top:4px">Só pode ser trocada se o item ainda não tiver movimentação.</div>':''}</div>
+        <div class="field"><label>Estoque mínimo</label><input id="eiMin" type="number" step="0.0001" min="0" value="${rec?Number(rec.estoque_minimo||0):0}"></div>
+      </div>
+    </div>
+    <div class="modal-f"><button class="btn ghost" id="mCancel">Cancelar</button><button class="btn" id="mSave">Salvar</button></div>
+  </div></div>`;
+  $('mx').onclick=$('mCancel').onclick=closeModal;
+  $('mSave').onclick=async ()=>{
+    const nome=$('eiNome').value.trim(), unidade=$('eiUnidade').value.trim();
+    if(!nome){ toast('Informe o nome.','err'); return; }
+    if(!unidade){ toast('Informe a unidade.','err'); return; }
+    const payload={ nome, tipo:$('eiTipo').value, unidade, codigo:$('eiCodigo').value.trim()||null, estoque_minimo:parseFloat($('eiMin').value||'0') };
+    $('mSave').disabled=true; $('mSave').textContent='Salvando…';
+    let res;
+    if(creating){ payload.company_id=$('eiCo').value; res=await db.from('estoque_itens').insert(payload); }
+    else res=await db.from('estoque_itens').update(payload).eq('id',rec.id);
+    $('mSave').disabled=false; $('mSave').textContent='Salvar';
+    if(res.error){ toast('Erro: '+res.error.message,'err'); return; }
+    closeModal(); toast(creating?'Item criado!':'Item atualizado!'); loadEstItens();
+  };
+}
+
+/* ----- Saldo e extrato (com estorno do último movimento elegível) ----- */
+async function loadEstSaldo(){
+  if(!companyId){ $('estArea').innerHTML='<div class="panel"><div class="empty">Escolha uma empresa no seletor para ver o saldo de estoque.</div></div>'; return; }
+  $('estArea').innerHTML='<div id="estSaldoBody"><div class="loading">Carregando…</div></div>';
+  try{
+    const { data, error }=await db.rpc('estoque_saldo_atual',{p_company_id:companyId});
+    if(error) throw error;
+    estSaldoRows=data||[];
+    drawEstSaldo();
+  }catch(err){ $('estSaldoBody').innerHTML=`<div class="panel"><div class="empty">Erro ao carregar.<br><small>${esc(err.message||err)}</small></div></div>`; }
+}
+function drawEstSaldo(){
+  if(!estSaldoRows.length){ $('estSaldoBody').innerHTML='<div class="panel"><div class="empty">Nenhum item com saldo nesta empresa.</div></div>'; return; }
+  const body=estSaldoRows.map(r=>`<tr class="title-row" data-it="${r.item_id}">
+    <td>${esc(r.codigo||'—')}</td><td>${esc(r.nome)}</td><td>${EST_TIPO_LABEL[r.tipo]||r.tipo}</td><td>${esc(r.unidade)}</td>
+    <td class="r">${Number(r.quantidade)}</td><td class="r">${money(r.custo_medio)}</td><td class="r">${money(r.valor_estoque)}</td>
+    <td class="r">${Number(r.estoque_minimo)}</td>
+    <td>${r.abaixo_do_minimo?'<span class="pill st-vencido">Abaixo do mínimo</span>':'—'}</td></tr>`).join('');
+  $('estSaldoBody').innerHTML=`<div class="updated">Clique numa linha para ver o extrato e, se elegível, estornar o último movimento.</div>
+    <div class="panel"><div style="overflow-x:auto"><table>
+    <thead><tr><th>Código</th><th>Nome</th><th>Tipo</th><th>Unidade</th><th class="r">Quantidade</th>
+      <th class="r">Custo médio</th><th class="r">Valor em estoque</th><th class="r">Mínimo</th><th>Situação</th></tr></thead>
+    <tbody>${body}</tbody></table></div></div>`;
+  $('estSaldoBody').querySelectorAll('tr[data-it]').forEach(tr=>tr.onclick=()=>{
+    const r=estSaldoRows.find(x=>x.item_id===tr.dataset.it); if(r) openEstExtrato(r);
+  });
+}
+async function openEstExtrato(item){
+  $('modalRoot').innerHTML=`<div class="overlay"><div class="modal lg">
+    <div class="modal-h"><h2>Extrato — ${esc(item.nome)}</h2><button class="x" id="mx">×</button></div>
+    <div class="modal-b"><div id="estExtBody"><div class="loading">Carregando…</div></div></div>
+    <div class="modal-f"><button class="btn ghost" id="mCancel">Fechar</button></div>
+  </div></div>`;
+  $('mx').onclick=$('mCancel').onclick=closeModal;
+  await drawEstExtrato(item);
+}
+async function drawEstExtrato(item){
+  try{
+    const { data, error }=await db.rpc('estoque_extrato_item',{p_item_id:item.item_id});
+    if(error) throw error;
+    const rows=data||[];
+    const lastIdx=rows.length-1;
+    const body=rows.map((m,i)=>{
+      const elegivel=i===lastIdx && !m.estornado && !m.estornado_de_id && EST_TIPOS_ESTORNAVEIS.includes(m.tipo_movimento);
+      const tipoLbl=EST_MOV_LABEL[m.tipo_movimento]||m.tipo_movimento;
+      const marca=m.estornado_de_id?' · estorno':(m.estornado?' · estornado':'');
+      return `<tr><td>${fmtDate(m.data_movimento)}</td><td>${esc(tipoLbl)}${marca}</td>
+        <td class="r">${Number(m.quantidade)}</td><td class="r">${m.custo_unitario!=null?money(m.custo_unitario):'—'}</td>
+        <td class="r">${Number(m.saldo_qtd_apos)}</td><td class="r">${money(m.saldo_valor_apos)}</td>
+        <td>${esc(m.observacao||m.motivo_estorno||'—')}</td>
+        <td>${elegivel?`<button class="lnk del" data-est="${m.id}">Estornar</button>`:'—'}</td></tr>`;
+    }).join('');
+    $('estExtBody').innerHTML=rows.length?`<div style="overflow-x:auto"><table>
+      <thead><tr><th>Data</th><th>Movimento</th><th class="r">Quantidade</th><th class="r">Custo unit.</th>
+        <th class="r">Saldo</th><th class="r">Valor em estoque</th><th>Observação</th><th></th></tr></thead>
+      <tbody>${body}</tbody></table></div>`:'<div class="empty">Sem movimentos.</div>';
+    $('estExtBody').querySelectorAll('[data-est]').forEach(b=>b.onclick=()=>openEstEstorno(rows.find(x=>x.id===b.dataset.est), item));
+  }catch(err){ $('estExtBody').innerHTML=`<div class="empty">Erro ao carregar.<br><small>${esc(err.message||err)}</small></div>`; }
+}
+function openEstEstorno(mov, item){
+  const d=el('div','overlay'); d.style.zIndex='60';
+  d.innerHTML=`<div class="modal sm"><div class="modal-h"><h2>Estornar movimento</h2><button class="x">×</button></div>
+    <div class="modal-b">
+      <div class="hint">Lança o movimento contrário (o original nunca é alterado). Só é permitido porque este é o último movimento do item e é compra ou ajuste.</div>
+      <div class="field"><label>Motivo * (mín. 5 caracteres)</label><input id="esMotivo" placeholder="ex: compra lançada com custo errado"></div>
+      <div class="field"><label>Data do estorno</label><input id="esData" type="date" value="${todayStr()}"></div>
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-no>Cancelar</button><button class="btn danger" data-yes>Estornar</button></div></div>`;
+  document.body.appendChild(d);
+  const done=()=>{ d.remove(); };
+  d.querySelector('.x').onclick=d.querySelector('[data-no]').onclick=done;
+  d.querySelector('[data-yes]').onclick=async ()=>{
+    const motivo=d.querySelector('#esMotivo').value.trim();
+    if(motivo.length<5){ toast('O motivo precisa ter ao menos 5 caracteres.','err'); return; }
+    const btn=d.querySelector('[data-yes]'); btn.disabled=true; btn.textContent='Estornando…';
+    const { error }=await db.rpc('estoque_estornar_movimento',{p_movimento_id:mov.id,p_motivo:motivo,p_data_movimento:d.querySelector('#esData').value||null});
+    btn.disabled=false; btn.textContent='Estornar';
+    if(error){ toast('Erro: '+error.message,'err'); return; }
+    toast('Movimento estornado.'); done(); await drawEstExtrato(item); loadEstSaldo();
+  };
+}
+
+/* ----- Compra (lote) vinculada a uma única conta a pagar ----- */
+function estNovaChave(){ return (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : ('est-'+Date.now()+'-'+Math.random().toString(36).slice(2)); }
+async function refillEstItensSelectSource(co){
+  const { data }=await db.from('estoque_itens').select('id,codigo,nome,unidade').eq('company_id',co).eq('ativo',true).order('nome');
+  estItensAtivosCache=data||[];
+}
+function estItemOptionsHTML(selecionado){
+  return '<option value="">— selecione —</option>'+estItensAtivosCache.map(x=>`<option value="${x.id}" ${x.id===selecionado?'selected':''}>${esc(x.nome)}${x.codigo?' ('+esc(x.codigo)+')':''} — ${esc(x.unidade)}</option>`).join('');
+}
+async function refillEstCategoriaSelect(co, selectEl, selecionarId){
+  const { data }=await db.from('categories').select('id,nome,parent_id,natureza_contabil').eq('company_id',co).eq('tipo','despesa').order('nome');
+  const rows=data||[]; const temFilha=new Set(rows.filter(c=>c.parent_id).map(c=>c.parent_id));
+  const patrimoniais=rows.filter(c=>!temFilha.has(c.id) && c.natureza_contabil==='patrimonial');
+  selectEl.innerHTML='<option value="">—</option>'+patrimoniais.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('');
+  if(selecionarId) selectEl.value=selecionarId;
+}
+async function fillEstCompraSelects(co){
+  const [forn,acc,cc]=await Promise.all([
+    db.from('suppliers').select('id,razao_social,nome_fantasia').eq('company_id',co).order('razao_social'),
+    db.from('financial_accounts').select('id,nome').eq('company_id',co).order('nome'),
+    db.from('cost_centers').select('id,nome').eq('company_id',co).order('nome'),
+  ]);
+  const opt=(res,lbl)=>'<option value="">—</option>'+(res.data||[]).map(x=>`<option value="${x.id}">${esc(lbl(x))}</option>`).join('');
+  $('ecFor').innerHTML=opt(forn,x=>x.nome_fantasia||x.razao_social);
+  $('ecAcc').innerHTML=opt(acc,x=>x.nome);
+  $('ecCC').innerHTML=opt(cc,x=>x.nome);
+  await refillEstCategoriaSelect(co, $('ecCat'));
+  await refillEstItensSelectSource(co);
+}
+function drawEcItens(){
+  $('ecItensBody').innerHTML=estCompraRows.map((row,i)=>`<div class="row2" data-row="${i}" style="align-items:end">
+    <div class="field"><label>Item</label><select data-f="item_id">${estItemOptionsHTML(row.item_id)}</select></div>
+    <div class="field"><label>Quantidade</label><input data-f="quantidade" type="number" step="0.0001" min="0" value="${esc(row.quantidade)}"></div>
+    <div class="field"><label>Custo unitário</label><input data-f="custo_unitario" type="number" step="0.0001" min="0" value="${esc(row.custo_unitario)}"></div>
+    <div class="field"><button type="button" class="lnk del" data-rm="${i}" ${estCompraRows.length<2?'disabled':''}>Remover</button></div></div>`).join('');
+  $('ecItensBody').querySelectorAll('[data-row]').forEach(wrap=>{
+    const i=parseInt(wrap.dataset.row);
+    wrap.querySelectorAll('[data-f]').forEach(f=>{ f.onchange=f.oninput=()=>{ estCompraRows[i][f.dataset.f]=f.value; estAtualizaEcTotal(); }; });
+  });
+  $('ecItensBody').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ estCompraRows.splice(parseInt(b.dataset.rm),1); drawEcItens(); });
+  estAtualizaEcTotal();
+}
+// mesma normalização do servidor (estoque_registrar_compra): arredonda quantidade e custo a 4 casas
+// ANTES de multiplicar, depois arredonda cada item a 2 casas antes de somar — para o total mostrado
+// aqui nunca divergir do valor que vira o título.
+function estArred(v,n){ const f=Math.pow(10,n); return Math.round((v+Number.EPSILON)*f)/f; }
+function estAtualizaEcTotal(){
+  const total=estCompraRows.reduce((s,r)=>{
+    const qtd=estArred(parseFloat(r.quantidade)||0,4), custo=estArred(parseFloat(r.custo_unitario)||0,4);
+    return s+estArred(qtd*custo,2);
+  },0);
+  const v=$('ecTotalView'); if(v) v.textContent=money(total);
+}
+async function renderEstCompraForm(){
+  if(!companyId){ $('estArea').innerHTML='<div class="panel"><div class="empty">Escolha uma empresa no seletor para lançar uma compra de estoque.</div></div>'; return; }
+  if(!estCompraChave) estCompraChave=estNovaChave();
+  if(!estCompraRows.length) estCompraRows=[{item_id:'',quantidade:'',custo_unitario:''}];
+  $('estArea').innerHTML=`<div class="panel">
+    <div class="hint">Lança uma compra com um ou mais itens e gera UMA conta a pagar com o total — reenviar a mesma compra (ex.: clique duplo) não duplica nem o título nem os movimentos.</div>
+    <div class="row2">
+      <div class="field"><label>Fornecedor</label><div class="field-with-btn"><select id="ecFor"><option value="">—</option></select><button type="button" class="btn ghost" id="ecForNovo">+ Novo fornecedor</button></div></div>
+      <div class="field"><label>Documento</label><input id="ecDoc" placeholder="NF, pedido…"></div>
+    </div>
+    <div class="field"><label>Descrição *</label><input id="ecDesc" placeholder="ex: Compra de insumos — NF 1234"></div>
+    <div class="row2">
+      <div class="field"><label>Conta de lançamento (patrimonial) *</label><div class="field-with-btn"><select id="ecCat"><option value="">—</option></select><button type="button" class="btn ghost" id="ecCatNovo">+ Nova conta de lançamento</button></div>
+        <div class="hint" style="margin-top:4px">Só contas patrimoniais aparecem aqui — a compra de estoque não pode entrar na DRE (o custo só entraria quando o item saísse, e esta versão não reconhece isso automaticamente).</div></div>
+      <div class="field"><label>Centro de custo</label><div class="field-with-btn"><select id="ecCC"><option value="">—</option></select><button type="button" class="btn ghost" id="ecCCNovo">+ Novo centro de custo</button></div></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Conta financeira</label><select id="ecAcc"><option value="">—</option></select></div>
+      <div class="field"><label>Forma de pagamento</label><select id="ecForma">
+        <option value="">—</option><option value="pix">PIX</option><option value="boleto">Boleto</option>
+        <option value="transferencia">Transferência</option><option value="cartao">Cartão</option>
+        <option value="dinheiro">Dinheiro</option><option value="outro">Outro</option></select></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Data da entrada física</label><input id="ecData" type="date" value="${todayStr()}"></div>
+      <div class="field"><label>1º vencimento *</label><input id="ecVenc" type="date" value="${todayStr()}"></div>
+    </div>
+    <div class="field"><label>Tipo</label>
+      <div class="seg"><button type="button" id="ectVista" class="on">À vista</button><button type="button" id="ectParc">Parcelado</button></div></div>
+    <div class="row2">
+      <div class="field" id="ecwrapParc" style="display:none"><label>Qtd. parcelas</label><input id="ecQtd" type="number" min="2" value="2"></div>
+      <div class="field" id="ecwrapInt" style="display:none"><label>Intervalo entre parcelas (meses)</label><input id="ecInt" type="number" min="1" value="1"></div>
+    </div>
+    <div class="field"><label>Itens da compra *</label><div id="ecItensBody"></div>
+      <button type="button" class="btn ghost" id="ecAddItem" style="margin-top:6px">+ item</button></div>
+    <div class="field"><label>Total da compra</label><div id="ecTotalView" style="font-size:18px;font-weight:600">R$ 0,00</div></div>
+    <div class="act" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="ecSalvar">Lançar compra</button></div>
+  </div>`;
+  let tipo='a_vista';
+  $('ectVista').onclick=()=>{tipo='a_vista';$('ectVista').classList.add('on');$('ectParc').classList.remove('on');$('ecwrapParc').style.display='none';$('ecwrapInt').style.display='none';};
+  $('ectParc').onclick=()=>{tipo='parcelado';$('ectParc').classList.add('on');$('ectVista').classList.remove('on');$('ecwrapParc').style.display='';$('ecwrapInt').style.display='';};
+  await fillEstCompraSelects(companyId);
+  drawEcItens();
+  $('ecAddItem').onclick=()=>{ estCompraRows.push({item_id:'',quantidade:'',custo_unitario:''}); drawEcItens(); };
+  $('ecForNovo').onclick=async ()=>{ const novo=await openQuickCad('fornecedor',companyId); if(novo) await refillContraSelect('suppliers',companyId,$('ecFor'),novo.id); };
+  $('ecCatNovo').onclick=async ()=>{
+    const novo=await openQuickCategoria('despesa',companyId);
+    if(!novo) return;
+    if(novo.natureza_contabil!=='patrimonial'){ toast('A conta foi criada, mas é de resultado — para a compra de estoque, escolha ou crie uma conta patrimonial.','err'); return; }
+    await refillEstCategoriaSelect(companyId, $('ecCat'), novo.id);
+  };
+  $('ecCCNovo').onclick=async ()=>{ const novo=await openQuickCentroCusto(companyId); if(novo) await refillCCSelect(companyId,$('ecCC'),novo.id); };
+  $('ecSalvar').onclick=()=>enviarEstCompra(tipo);
+}
+async function enviarEstCompra(tipo){
+  const desc=$('ecDesc').value.trim();
+  if(!desc){ toast('Informe a descrição.','err'); return; }
+  if(!$('ecCat').value){ toast('Escolha a conta de lançamento (patrimonial).','err'); return; }
+  if(!$('ecVenc').value){ toast('Informe o 1º vencimento.','err'); return; }
+  const itens=estCompraRows.map(r=>({item_id:r.item_id,quantidade:parseFloat(r.quantidade),custo_unitario:parseFloat(r.custo_unitario)}));
+  if(itens.some(it=>!it.item_id)){ toast('Escolha o item em todas as linhas.','err'); return; }
+  if(itens.some(it=>!(it.quantidade>0))){ toast('Informe uma quantidade maior que zero em todas as linhas.','err'); return; }
+  if(itens.some(it=>!(it.custo_unitario>=0))){ toast('Informe um custo unitário válido em todas as linhas.','err'); return; }
+  $('ecSalvar').disabled=true; $('ecSalvar').textContent='Lançando…';
+  const rc=await rpcCriarConta('estoque_registrar_compra',{
+    p_company_id:companyId, p_itens:itens, p_supplier_id:$('ecFor').value||null, p_descricao:desc,
+    p_categoria_id:$('ecCat').value, p_primeiro_vencimento:$('ecVenc').value,
+    p_qtd_parcelas: tipo==='parcelado'?parseInt($('ecQtd').value||'1'):1,
+    p_intervalo_meses: tipo==='parcelado'?parseInt($('ecInt').value||'1'):1,
+    p_cost_center_id:$('ecCC').value||null, p_financial_account_id:$('ecAcc').value||null,
+    p_documento:$('ecDoc').value||null, p_forma_pagamento:$('ecForma').value||null,
+    p_data_movimento:$('ecData').value||null, p_referencia:null, p_observacao:null,
+    p_chave_operacao:estCompraChave,
+  });
+  $('ecSalvar').disabled=false; $('ecSalvar').textContent='Lançar compra';
+  if(rc.cancelado) return;
+  const { data, error }=rc;
+  if(error){ toast('Erro: '+error.message,'err'); return; }
+  toast(data&&data.repetido?'Esta compra já tinha sido lançada com este identificador — nada foi duplicado.':'Compra lançada! Conta a pagar criada.');
+  estCompraChave=null; estCompraRows=[{item_id:'',quantidade:'',custo_unitario:''}];
+  estState.tab='saldo'; renderEstoque();
+}
+
+/* ----- Saída ----- */
+async function renderEstSaidaForm(){
+  if(!companyId){ $('estArea').innerHTML='<div class="panel"><div class="empty">Escolha uma empresa no seletor para lançar uma saída de estoque.</div></div>'; return; }
+  await refillEstItensSelectSource(companyId);
+  $('estArea').innerHTML=`<div class="panel">
+    <div class="hint">Registra a baixa física do item. Devolução de venda e de compra ainda não estão disponíveis neste piloto.</div>
+    <div class="row2">
+      <div class="field"><label>Item *</label><select id="esdItem">${estItemOptionsHTML('')}</select></div>
+      <div class="field"><label>Tipo de saída *</label><select id="esdTipo">
+        <option value="saida_venda">Venda</option><option value="saida_consumo">Consumo</option>
+        <option value="saida_perda">Perda</option><option value="saida_ajuste">Ajuste (correção de lançamento)</option></select></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Quantidade *</label><input id="esdQtd" type="number" step="0.0001" min="0"></div>
+      <div class="field"><label>Data</label><input id="esdData" type="date" value="${todayStr()}"></div>
+    </div>
+    <div class="field"><label>Referência</label><input id="esdRef" placeholder="opcional"></div>
+    <div class="field" id="esdObsWrap"><label id="esdObsLabel">Observação</label><input id="esdObs" placeholder="opcional"></div>
+    <div class="act" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="esdSalvar">Lançar saída</button></div>
+  </div>`;
+  const atualizaObs=()=>{ const ajuste=$('esdTipo').value==='saida_ajuste'; $('esdObsLabel').textContent='Observação'+(ajuste?' * (motivo do ajuste)':''); };
+  $('esdTipo').onchange=atualizaObs; atualizaObs();
+  $('esdSalvar').onclick=async ()=>{
+    const itemId=$('esdItem').value, qtd=parseFloat($('esdQtd').value), tipoMov=$('esdTipo').value, obs=$('esdObs').value.trim();
+    if(!itemId){ toast('Escolha o item.','err'); return; }
+    if(!(qtd>0)){ toast('Informe uma quantidade maior que zero.','err'); return; }
+    if(tipoMov==='saida_ajuste' && !obs){ toast('Informe o motivo do ajuste.','err'); return; }
+    $('esdSalvar').disabled=true; $('esdSalvar').textContent='Lançando…';
+    const { error }=await db.rpc('estoque_registrar_saida',{p_company_id:companyId,p_item_id:itemId,p_quantidade:qtd,p_tipo_movimento:tipoMov,p_data_movimento:$('esdData').value||null,p_referencia:$('esdRef').value.trim()||null,p_observacao:obs||null});
+    $('esdSalvar').disabled=false; $('esdSalvar').textContent='Lançar saída';
+    if(error){ toast('Erro: '+error.message,'err'); return; }
+    toast('Saída registrada!'); $('esdQtd').value=''; $('esdRef').value=''; $('esdObs').value='';
+  };
+}
+
+/* ----- Ficha técnica (0034): insumos por produto, usados no modo "preparo por ficha" da venda ----- */
+async function openEstFichaTecnica(produto){
+  $('modalRoot').innerHTML=`<div class="overlay"><div class="modal">
+    <div class="modal-h"><h2>Ficha técnica — ${esc(produto.nome)}</h2><button class="x" id="mx">×</button></div>
+    <div class="modal-b">
+      <div class="hint">Ingredientes e embalagens que este produto consome, por unidade vendida. Usada
+        na venda com modo "preparo por ficha técnica" para baixar os insumos e calcular o CMV.</div>
+      <div id="ftBody"><div class="loading">Carregando…</div></div>
+      <button type="button" class="btn ghost" id="ftAdd" style="margin-top:8px">+ insumo</button>
+    </div>
+    <div class="modal-f"><button class="btn ghost" id="mCancel">Cancelar</button><button class="btn" id="mSave">Salvar</button></div>
+  </div></div>`;
+  $('mx').onclick=$('mCancel').onclick=closeModal;
+  const [{data:insumos},{data:rows}]=await Promise.all([
+    db.from('estoque_itens').select('id,nome,unidade,codigo').eq('company_id',produto.company_id).in('tipo',['ingrediente','embalagem']).eq('ativo',true).order('nome'),
+    db.from('estoque_ficha_tecnica').select('insumo_id,quantidade').eq('produto_id',produto.id),
+  ]);
+  const insumosCache=insumos||[];
+  let ftRows=(rows||[]).map(r=>({insumo_id:r.insumo_id,quantidade:r.quantidade}));
+  if(!ftRows.length) ftRows=[{insumo_id:'',quantidade:''}];
+  const optsHtml=sel=>'<option value="">— selecione —</option>'+insumosCache.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.nome)}${x.codigo?' ('+esc(x.codigo)+')':''} — ${esc(x.unidade)}</option>`).join('');
+  const draw=()=>{
+    $('ftBody').innerHTML=ftRows.map((r,i)=>`<div class="row2" data-row="${i}" style="align-items:end">
+      <div class="field"><label>Insumo</label><select data-f="insumo_id">${optsHtml(r.insumo_id)}</select></div>
+      <div class="field"><label>Quantidade por unidade vendida</label><input data-f="quantidade" type="number" step="0.0001" min="0" value="${esc(r.quantidade)}"></div>
+      <div class="field"><button type="button" class="lnk del" data-rm="${i}" ${ftRows.length<2?'disabled':''}>Remover</button></div></div>`).join('');
+    $('ftBody').querySelectorAll('[data-row]').forEach(wrap=>{
+      const i=parseInt(wrap.dataset.row);
+      wrap.querySelectorAll('[data-f]').forEach(f=>{ f.onchange=f.oninput=()=>{ ftRows[i][f.dataset.f]=f.value; }; });
+    });
+    $('ftBody').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ ftRows.splice(parseInt(b.dataset.rm),1); draw(); });
+  };
+  draw();
+  $('ftAdd').onclick=()=>{ ftRows.push({insumo_id:'',quantidade:''}); draw(); };
+  $('mSave').onclick=async ()=>{
+    const itens=ftRows.filter(r=>r.insumo_id).map(r=>({insumo_id:r.insumo_id,quantidade:parseFloat(r.quantidade)}));
+    if(itens.some(it=>!(it.quantidade>0))){ toast('Informe uma quantidade maior que zero para cada insumo.','err'); return; }
+    const ids=new Set(itens.map(it=>it.insumo_id));
+    if(ids.size!==itens.length){ toast('Não repita o mesmo insumo em duas linhas.','err'); return; }
+    $('mSave').disabled=true; $('mSave').textContent='Salvando…';
+    const { error:errDel }=await db.from('estoque_ficha_tecnica').delete().eq('produto_id',produto.id);
+    let errIns=null;
+    if(!errDel && itens.length){
+      const payload=itens.map(it=>({company_id:produto.company_id,produto_id:produto.id,insumo_id:it.insumo_id,quantidade:it.quantidade}));
+      ({ error:errIns }=await db.from('estoque_ficha_tecnica').insert(payload));
+    }
+    $('mSave').disabled=false; $('mSave').textContent='Salvar';
+    const error=errDel||errIns;
+    if(error){ toast('Erro: '+error.message,'err'); return; }
+    toast('Ficha técnica salva!'); closeModal();
+  };
+}
+
+/* ----- Categorias filtradas pela linha da DRE a que já estão mapeadas (0036): só mostra o que o
+   servidor realmente aceita para receita/CMV/dedução/resultado financeiro — reaproveita o cache de
+   loadDreBase()/dreCatNat, já carregado pela tela de DRE. ----- */
+async function refillCategoriaPorNatureza(co, natureza, selectEl, selecionarId){
+  if(!dreItems.length || (selecionarId && !dreCatNat[selecionarId])) await loadDreBase();
+  const ids=new Set(Object.entries(dreCatNat).filter(([,n])=>n===natureza).map(([id])=>id));
+  const { data }=await db.from('categories').select('id,nome').eq('company_id',co).eq('natureza_contabil','resultado').order('nome');
+  const opts=(data||[]).filter(c=>ids.has(c.id));
+  selectEl.innerHTML='<option value="">— selecione —</option>'+opts.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('');
+  if(selecionarId) selectEl.value=selecionarId;
+}
+
+/* ----- Venda (0034/0036): modo explícito por item (revenda ou preparo por ficha técnica), resumo
+   estimado no navegador (nunca grava nada por si só) e resumo confirmado pelo servidor ao salvar. ----- */
+let estVendaChave=null, estVendaRows=[], estCustoMedioCache={}, estFichaPorProduto={};
+async function carregaEstCustosEFichas(co){
+  const [{data:saldo},{data:fichas}]=await Promise.all([
+    db.rpc('estoque_saldo_atual',{p_company_id:co}),
+    db.from('estoque_ficha_tecnica').select('produto_id,insumo_id,quantidade').eq('company_id',co),
+  ]);
+  estCustoMedioCache={}; (saldo||[]).forEach(r=>{ estCustoMedioCache[r.item_id]=Number(r.custo_medio||0); });
+  estFichaPorProduto={}; (fichas||[]).forEach(f=>{ (estFichaPorProduto[f.produto_id]=estFichaPorProduto[f.produto_id]||[]).push({insumo_id:f.insumo_id,quantidade:Number(f.quantidade)}); });
+}
+function estCmvEstimadoLinha(row){
+  const qtd=parseFloat(row.quantidade)||0;
+  if(row.modo==='ficha_tecnica'){
+    const ficha=estFichaPorProduto[row.item_id]||[];
+    if(!ficha.length) return null; // sem ficha cadastrada — não dá para estimar (o servidor recusaria)
+    return ficha.reduce((s,f)=>s+qtd*f.quantidade*(estCustoMedioCache[f.insumo_id]||0),0);
+  }
+  return qtd*(estCustoMedioCache[row.item_id]||0);
+}
+function drawEvItens(){
+  $('evItensBody').innerHTML=estVendaRows.map((row,i)=>{
+    const temFicha=row.item_id && (estFichaPorProduto[row.item_id]||[]).length>0;
+    return `<div class="panel" data-row="${i}" style="margin-bottom:10px">
+    <div class="row2">
+      <div class="field"><label>Item</label><select data-f="item_id">${estItemOptionsHTML(row.item_id)}</select></div>
+      <div class="field"><label>Modo *</label><select data-f="modo">
+        <option value="revenda" ${row.modo==='revenda'?'selected':''}>Revenda (baixa o próprio item)</option>
+        <option value="ficha_tecnica" ${row.modo==='ficha_tecnica'?'selected':''} ${temFicha?'':'disabled'}>Preparo por ficha técnica${temFicha?'':' (sem ficha cadastrada para este item)'}</option></select></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Quantidade</label><input data-f="quantidade" type="number" step="0.0001" min="0" value="${esc(row.quantidade)}"></div>
+      <div class="field"><label>Preço unitário</label><input data-f="preco_unitario" type="number" step="0.01" min="0" value="${esc(row.preco_unitario)}"></div>
+      <div class="field"><label>Desconto</label><input data-f="desconto" type="number" step="0.01" min="0" value="${esc(row.desconto||0)}"></div>
+      <div class="field"><button type="button" class="lnk del" data-rm="${i}" ${estVendaRows.length<2?'disabled':''}>Remover</button></div>
+    </div></div>`;
+  }).join('');
+  $('evItensBody').querySelectorAll('[data-row]').forEach(wrap=>{
+    const i=parseInt(wrap.dataset.row);
+    wrap.querySelectorAll('[data-f]').forEach(f=>{ f.onchange=f.oninput=()=>{
+      estVendaRows[i][f.dataset.f]=f.value;
+      if(f.dataset.f==='item_id'){ const temFicha=(estFichaPorProduto[f.value]||[]).length>0; if(!temFicha) estVendaRows[i].modo='revenda'; drawEvItens(); return; }
+      estAtualizaEvResumo();
+    }; });
+  });
+  $('evItensBody').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ estVendaRows.splice(parseInt(b.dataset.rm),1); drawEvItens(); });
+  estAtualizaEvResumo();
+}
+function estAtualizaEvResumo(){
+  let receita=0, cmv=0, cmvCompleto=true;
+  estVendaRows.forEach(r=>{
+    const qtd=parseFloat(r.quantidade)||0, preco=parseFloat(r.preco_unitario)||0, desc=parseFloat(r.desconto)||0;
+    receita+=qtd*preco-desc;
+    const c=estCmvEstimadoLinha(r);
+    if(c==null) cmvCompleto=false; else cmv+=c;
+  });
+  const lucro=receita-cmv;
+  const alvo=$('evResumo'); if(!alvo) return;
+  alvo.innerHTML=`<div class="row2"><div><div class="hint">Receita</div><div style="font-size:18px;font-weight:600">${money(receita)}</div></div>
+    <div><div class="hint">CMV estimado${cmvCompleto?'':' (incompleto — falta item ou ficha)'}</div><div style="font-size:18px;font-weight:600">${money(cmv)}</div></div>
+    <div><div class="hint">Lucro bruto estimado</div><div style="font-size:18px;font-weight:600">${money(lucro)}</div></div></div>
+    <div class="hint" style="margin-top:6px">Cálculo feito aqui no navegador, pela média de custo atual — só uma prévia, nada é gravado. O valor confirmado pelo servidor aparece depois de salvar e pode variar um pouco por arredondamento.</div>`;
+}
+async function renderEstVendaForm(){
+  if(!companyId){ $('estArea').innerHTML='<div class="panel"><div class="empty">Escolha uma empresa no seletor para lançar uma venda.</div></div>'; return; }
+  if(!estVendaChave) estVendaChave=estNovaChave();
+  if(!estVendaRows.length) estVendaRows=[{item_id:'',quantidade:'',preco_unitario:'',desconto:'0',modo:'revenda'}];
+  $('estArea').innerHTML=`<div class="panel">
+    <div class="hint">Baixa o estoque (pelo modo de cada item) e cria UMA conta a receber com a
+      competência na data da venda. Reenviar a mesma venda (ex.: clique duplo, falha de rede) não
+      duplica.</div>
+    <div class="row2">
+      <div class="field"><label>Cliente</label><div class="field-with-btn"><select id="evCli"><option value="">—</option></select><button type="button" class="btn ghost" id="evCliNovo">+ Novo cliente</button></div></div>
+      <div class="field"><label>Descrição *</label><input id="evDesc" placeholder="ex: Venda de balcão"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Categoria de receita *</label><div class="field-with-btn"><select id="evCatReceita"><option value="">—</option></select><button type="button" class="btn ghost" id="evCatReceitaNovo">+ Nova</button></div>
+        <div class="hint" style="margin-top:4px">Só contas já mapeadas à linha Receita Bruta aparecem aqui.</div></div>
+      <div class="field"><label>Categoria de CMV *</label><div class="field-with-btn"><select id="evCatCmv"><option value="">—</option></select><button type="button" class="btn ghost" id="evCatCmvNovo">+ Nova</button></div>
+        <div class="hint" style="margin-top:4px">Só contas já mapeadas à linha Custos aparecem aqui.</div></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Data da venda</label><input id="evData" type="date" value="${todayStr()}"></div>
+      <div class="field"><label>1º vencimento *</label><input id="evVenc" type="date" value="${todayStr()}"></div>
+    </div>
+    <div class="field"><label>Tipo</label>
+      <div class="seg"><button type="button" id="evtVista" class="on">À vista</button><button type="button" id="evtParc">Parcelado</button></div></div>
+    <div class="row2">
+      <div class="field" id="evwrapParc" style="display:none"><label>Qtd. parcelas</label><input id="evQtd" type="number" min="2" value="2"></div>
+      <div class="field" id="evwrapInt" style="display:none"><label>Intervalo entre parcelas (meses)</label><input id="evInt" type="number" min="1" value="1"></div>
+    </div>
+    <div class="field"><label>Itens vendidos *</label><div id="evItensBody"></div>
+      <button type="button" class="btn ghost" id="evAddItem" style="margin-top:6px">+ item</button></div>
+    <div class="field"><label>Resumo da venda</label><div id="evResumo" class="panel"></div></div>
+    <div class="act" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="evSalvar">Lançar venda</button></div>
+  </div>`;
+  let tipo='a_vista';
+  $('evtVista').onclick=()=>{tipo='a_vista';$('evtVista').classList.add('on');$('evtParc').classList.remove('on');$('evwrapParc').style.display='none';$('evwrapInt').style.display='none';};
+  $('evtParc').onclick=()=>{tipo='parcelado';$('evtParc').classList.add('on');$('evtVista').classList.remove('on');$('evwrapParc').style.display='';$('evwrapInt').style.display='';};
+  await Promise.all([
+    refillContraSelect('customers',companyId,$('evCli')),
+    refillEstItensSelectSource(companyId),
+    carregaEstCustosEFichas(companyId),
+    refillCategoriaPorNatureza(companyId,'receita_bruta',$('evCatReceita')),
+    refillCategoriaPorNatureza(companyId,'custo',$('evCatCmv')),
+  ]);
+  drawEvItens();
+  $('evAddItem').onclick=()=>{ estVendaRows.push({item_id:'',quantidade:'',preco_unitario:'',desconto:'0',modo:'revenda'}); drawEvItens(); };
+  $('evCliNovo').onclick=async ()=>{ const novo=await openQuickCad('cliente',companyId); if(novo) await refillContraSelect('customers',companyId,$('evCli'),novo.id); };
+  $('evCatReceitaNovo').onclick=async ()=>{ const novo=await openQuickCategoria('receita',companyId); if(novo) await refillCategoriaPorNatureza(companyId,'receita_bruta',$('evCatReceita'),novo.id); };
+  $('evCatCmvNovo').onclick=async ()=>{ const novo=await openQuickCategoria('despesa',companyId); if(novo) await refillCategoriaPorNatureza(companyId,'custo',$('evCatCmv'),novo.id); };
+  $('evSalvar').onclick=()=>enviarEstVenda(tipo);
+}
+async function estCmvDaVenda(vendaId){
+  const { data }=await db.from('estoque_vendas_produtos').select('id, estoque_vendas_insumos(estoque_movimentos(valor_baixa))').eq('venda_id',vendaId);
+  let cmv=0; (data||[]).forEach(p=>(p.estoque_vendas_insumos||[]).forEach(vi=>{ cmv+=Number((vi.estoque_movimentos&&vi.estoque_movimentos.valor_baixa)||0); }));
+  return cmv;
+}
+function openEstVendaResumoConfirmado(venda, cmv, repetido){
+  return new Promise(resolve=>{
+    const receita=Number(venda.valor_total||0), lucro=receita-cmv;
+    $('modalRoot').innerHTML=`<div class="overlay"><div class="modal sm">
+      <div class="modal-h"><h2>${repetido?'Venda já existia':'Venda confirmada'}</h2><button class="x" id="mx">×</button></div>
+      <div class="modal-b">
+        ${repetido?'<div class="hint" style="margin-bottom:10px">Esta venda já tinha sido lançada com este identificador — nada foi duplicado.</div>':''}
+        <div class="row2"><div><div class="hint">Receita</div><div style="font-size:18px;font-weight:600">${money(receita)}</div></div>
+        <div><div class="hint">CMV confirmado pelo servidor</div><div style="font-size:18px;font-weight:600">${money(cmv)}</div></div>
+        <div><div class="hint">Lucro bruto</div><div style="font-size:18px;font-weight:600">${money(lucro)}</div></div></div>
+      </div><div class="modal-f"><button class="btn" id="mCancel">OK</button></div></div></div>`;
+    const done=()=>{ closeModal(); resolve(); };
+    $('mx').onclick=$('mCancel').onclick=done;
+  });
+}
+async function enviarEstVenda(tipo){
+  const desc=$('evDesc').value.trim();
+  if(!desc){ toast('Informe a descrição.','err'); return; }
+  if(!$('evCatReceita').value){ toast('Escolha a categoria de receita.','err'); return; }
+  if(!$('evCatCmv').value){ toast('Escolha a categoria de CMV.','err'); return; }
+  if(!$('evVenc').value){ toast('Informe o 1º vencimento.','err'); return; }
+  const itens=estVendaRows.map(r=>({item_id:r.item_id,quantidade:parseFloat(r.quantidade),preco_unitario:parseFloat(r.preco_unitario),desconto:parseFloat(r.desconto||0),modo:r.modo}));
+  if(itens.some(it=>!it.item_id)){ toast('Escolha o item em todas as linhas.','err'); return; }
+  if(itens.some(it=>!(it.quantidade>0))){ toast('Informe uma quantidade maior que zero em todas as linhas.','err'); return; }
+  if(itens.some(it=>!(it.preco_unitario>=0))){ toast('Informe um preço unitário válido.','err'); return; }
+  $('evSalvar').disabled=true; $('evSalvar').textContent='Lançando…';
+  const rc=await rpcCriarConta('estoque_registrar_venda',{
+    p_company_id:companyId, p_customer_id:$('evCli').value||null, p_descricao:desc, p_itens:itens,
+    p_categoria_receita_id:$('evCatReceita').value, p_categoria_cmv_id:$('evCatCmv').value,
+    p_primeiro_vencimento:$('evVenc').value,
+    p_qtd_parcelas: tipo==='parcelado'?parseInt($('evQtd').value||'1'):1,
+    p_intervalo_meses: tipo==='parcelado'?parseInt($('evInt').value||'1'):1,
+    p_cost_center_id:null, p_financial_account_id:null, p_documento:null, p_forma_recebimento:null,
+    p_data_venda:$('evData').value||null, p_referencia:null, p_observacao:null,
+    p_chave_operacao:estVendaChave,
+  });
+  $('evSalvar').disabled=false; $('evSalvar').textContent='Lançar venda';
+  if(rc.cancelado) return;
+  const { data, error }=rc;
+  if(error){ toast('Erro: '+error.message,'err'); return; }
+  const cmvReal=await estCmvDaVenda(data.venda_id);
+  await openEstVendaResumoConfirmado(data, cmvReal, !!data.repetido);
+  estVendaChave=null; estVendaRows=[{item_id:'',quantidade:'',preco_unitario:'',desconto:'0',modo:'revenda'}];
+  estState.tab='vendas'; renderEstoque();
+}
+
+/* ----- Vendas lançadas (0035/0036): correção de registro, estorno rápido e devolução comercial em
+   ações SEPARADAS, cada uma com sua explicação — e acerto financeiro, que é só informativo (nunca
+   automático, sempre manual, conferido na aba Créditos). ----- */
+let estVendasRows=[];
+async function loadEstVendasList(){
+  if(!companyId){ $('estArea').innerHTML='<div class="panel"><div class="empty">Escolha uma empresa no seletor para ver as vendas.</div></div>'; return; }
+  $('estArea').innerHTML='<div id="evlBody"><div class="loading">Carregando…</div></div>';
+  try{
+    const { data, error }=await db.from('estoque_vendas').select('id,company_id,data_venda,valor_total,estornada,titulo_cancelado,receivable_id,customers(razao_social,nome_fantasia),receivables(status)').eq('company_id',companyId).order('data_venda',{ascending:false});
+    if(error) throw error;
+    estVendasRows=data||[];
+    drawEstVendasList();
+  }catch(err){ $('evlBody').innerHTML=`<div class="panel"><div class="empty">Erro ao carregar.<br><small>${esc(err.message||err)}</small></div></div>`; }
+}
+function drawEstVendasList(){
+  if(!estVendasRows.length){ $('evlBody').innerHTML='<div class="panel"><div class="empty">Nenhuma venda lançada.</div></div>'; return; }
+  const body=estVendasRows.map(v=>{
+    const situ=v.estornada?'<span class="pill st-cancelado">Corrigida/estornada</span>':'<span class="pill st-quitado">Ativa</span>';
+    const stTit=v.receivables?v.receivables.status:null;
+    return `<tr><td>${fmtDate(v.data_venda)}</td><td>${esc(v.customers?(v.customers.nome_fantasia||v.customers.razao_social):'—')}</td>
+      <td class="r">${money(v.valor_total)}</td><td>${STLABEL[stTit]||stTit||'—'}</td><td>${situ}</td>
+      <td><div class="act">
+        ${v.estornada?'':`<button class="mini" data-vcorr="${v.id}">Corrigir registro</button><button class="mini" data-vest="${v.id}">Estornar</button><button class="mini" data-vdev="${v.id}">Devolução comercial</button>`}
+        <button class="lnk" data-vacerto="${v.id}">Acerto financeiro</button>
+      </div></td></tr>`;
+  }).join('');
+  $('evlBody').innerHTML=`<div class="panel"><div style="overflow-x:auto"><table>
+    <thead><tr><th>Data</th><th>Cliente</th><th class="r">Valor</th><th>Título</th><th>Situação</th><th></th></tr></thead>
+    <tbody>${body}</tbody></table></div></div>`;
+  $('evlBody').querySelectorAll('[data-vcorr]').forEach(b=>b.onclick=()=>openEstVendaAcaoFinanceira('corrigir', estVendasRows.find(x=>x.id===b.dataset.vcorr)));
+  $('evlBody').querySelectorAll('[data-vest]').forEach(b=>b.onclick=()=>openEstVendaAcaoFinanceira('estornar', estVendasRows.find(x=>x.id===b.dataset.vest)));
+  $('evlBody').querySelectorAll('[data-vdev]').forEach(b=>b.onclick=()=>openEstVendaDevolucao(estVendasRows.find(x=>x.id===b.dataset.vdev)));
+  $('evlBody').querySelectorAll('[data-vacerto]').forEach(b=>b.onclick=()=>openEstAcertoFinanceiroInfo());
+}
+function openEstVendaAcaoFinanceira(tipo, venda){
+  const textos={
+    corrigir:{titulo:'Corrigir registro (venda que nunca aconteceu)',
+      explic:'Use só quando a venda foi um erro de digitação — nunca houve preparo nem entrega de verdade. Devolve 100% do estoque, hoje, mesmo que outra coisa já tenha mexido no mesmo item depois. Cancela o título se ele ainda não foi recebido e a competência da venda ainda estiver aberta no mesmo mês da correção; senão, fica como pendência financeira — o acerto de dinheiro é decisão separada, na aba Créditos.',
+      fn:'estoque_corrigir_venda_sem_preparo'},
+    estornar:{titulo:'Estornar (caminho rápido)',
+      explic:'Use quando a venda foi real, mas nada mexeu nos mesmos insumos desde então — reverte exatamente o que foi baixado. Se algum insumo já teve outro movimento depois, ou se o cliente de fato recebeu e devolveu, use "Devolução comercial" em vez deste.',
+      fn:'estoque_estornar_venda'},
+  }[tipo];
+  const d=el('div','overlay'); d.style.zIndex='60';
+  d.innerHTML=`<div class="modal sm"><div class="modal-h"><h2>${esc(textos.titulo)}</h2><button class="x">×</button></div>
+    <div class="modal-b">
+      <div class="hint">${esc(textos.explic)}</div>
+      <div class="field"><label>Motivo * (mín. 5 caracteres)</label><input id="vaMotivo" placeholder="explique o que aconteceu"></div>
+      <div class="field"><label>Data</label><input id="vaData" type="date" value="${todayStr()}"></div>
+    </div>
+    <div class="modal-f"><button class="btn ghost" data-no>Cancelar</button><button class="btn danger" data-yes>Confirmar</button></div></div>`;
+  document.body.appendChild(d);
+  const done=()=>{ d.remove(); };
+  d.querySelector('.x').onclick=d.querySelector('[data-no]').onclick=done;
+  d.querySelector('[data-yes]').onclick=async ()=>{
+    const motivo=d.querySelector('#vaMotivo').value.trim();
+    if(motivo.length<5){ toast('O motivo precisa ter ao menos 5 caracteres.','err'); return; }
+    const btn=d.querySelector('[data-yes]'); btn.disabled=true; btn.textContent='Enviando…';
+    const params = textos.fn==='estoque_corrigir_venda_sem_preparo'
+      ? {p_venda_id:venda.id,p_motivo:motivo,p_data_correcao:d.querySelector('#vaData').value||null}
+      : {p_venda_id:venda.id,p_motivo:motivo,p_data_estorno:d.querySelector('#vaData').value||null};
+    const { data, error }=await db.rpc(textos.fn,params);
+    btn.disabled=false; btn.textContent='Confirmar';
+    if(error){ toast('Erro: '+error.message,'err'); return; }
+    done();
+    toast(data&&data.pendencia_financeira?('Feito. Pendência financeira: '+data.pendencia_financeira):'Feito!');
+    loadEstVendasList();
+  };
+}
+let estDevVendaChaves={};
+async function openEstVendaDevolucao(venda){
+  if(!estDevVendaChaves[venda.id]) estDevVendaChaves[venda.id]=estNovaChave();
+  const { data:produtos }=await db.from('estoque_vendas_produtos').select('id,item_id,modo,quantidade,quantidade_devolvida,valor_linha,estoque_itens(nome)').eq('venda_id',venda.id);
+  const linhas=(produtos||[]).map(p=>({...p, aindaResta:Number(p.quantidade)-Number(p.quantidade_devolvida||0)})).filter(p=>p.aindaResta>0.0001);
+  $('modalRoot').innerHTML=`<div class="overlay"><div class="modal">
+    <div class="modal-h"><h2>Devolução comercial</h2><button class="x" id="mx">×</button></div>
+    <div class="modal-b">
+      <div class="hint">Para venda REALMENTE preparada/entregue que o cliente devolveu — total ou
+        parcial. Produto de revenda intacto pode voltar ao estoque; produto preparado por ficha técnica
+        NUNCA recompõe os ingredientes (o custo já incorrido é preservado). O título não é editado; o
+        cliente é creditado e, se houver saldo aberto nesta venda, a compensação é automática — veja o
+        resultado na aba Créditos.</div>
+      ${linhas.length?'':'<div class="empty">Nada mais pode ser devolvido nesta venda.</div>'}
+      <div id="dvItensBody"></div>
+      ${linhas.length?`<div class="field"><label>Categoria de dedução *</label><div class="field-with-btn"><select id="dvCatDeducao"><option value="">—</option></select><button type="button" class="btn ghost" id="dvCatDeducaoNovo">+ Nova</button></div>
+        <div class="hint" style="margin-top:4px">Só contas já mapeadas à linha DEDUÇÕES aparecem aqui. A receita bruta original nunca é editada.</div></div>
+      <div class="field"><label>Motivo * (mín. 5 caracteres)</label><input id="dvMotivo" placeholder="explique a devolução"></div>
+      <div class="field"><label>Data</label><input id="dvData" type="date" value="${todayStr()}"></div>`:''}
+    </div>
+    <div class="modal-f"><button class="btn ghost" id="mCancel">Cancelar</button>${linhas.length?'<button class="btn" id="dvSalvar">Confirmar devolução</button>':''}</div>
+  </div></div>`;
+  $('mx').onclick=$('mCancel').onclick=closeModal;
+  if(!linhas.length) return;
+  await refillCategoriaPorNatureza(venda.company_id||companyId,'deducao',$('dvCatDeducao'));
+  $('dvCatDeducaoNovo').onclick=async ()=>{ const novo=await openQuickCategoria('receita',companyId); if(novo) await refillCategoriaPorNatureza(companyId,'deducao',$('dvCatDeducao'),novo.id); };
+  $('dvItensBody').innerHTML=linhas.map(l=>`<div class="row2" data-dv="${l.id}" style="align-items:end">
+    <div><div class="hint">${esc(l.estoque_itens?l.estoque_itens.nome:'')}</div><div>Resta devolver: ${l.aindaResta} ${l.modo==='ficha_tecnica'?'(ficha técnica)':'(revenda)'}</div></div>
+    <div class="field"><label>Quantidade a devolver</label><input data-f="quantidade" type="number" step="0.0001" min="0" max="${l.aindaResta}" value="0"></div>
+    <div class="field">${l.modo==='ficha_tecnica'?'<div class="hint">Nunca recompõe ingredientes</div>':'<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-f="aproveitavel" style="width:16px;height:16px"> Produto intacto (volta ao estoque)</label>'}</div>
+    </div>`).join('');
+  $('dvSalvar').onclick=async ()=>{
+    const itens=[];
+    $('dvItensBody').querySelectorAll('[data-dv]').forEach(wrap=>{
+      const qtd=parseFloat(wrap.querySelector('[data-f="quantidade"]').value)||0;
+      if(qtd<=0) return;
+      const chk=wrap.querySelector('[data-f="aproveitavel"]');
+      itens.push({venda_produto_id:wrap.dataset.dv,quantidade:qtd,aproveitavel:chk?chk.checked:false});
+    });
+    if(!itens.length){ toast('Informe a quantidade a devolver em ao menos um item.','err'); return; }
+    if(!$('dvCatDeducao').value){ toast('Escolha a categoria de dedução.','err'); return; }
+    const motivo=$('dvMotivo').value.trim();
+    if(motivo.length<5){ toast('O motivo precisa ter ao menos 5 caracteres.','err'); return; }
+    $('dvSalvar').disabled=true; $('dvSalvar').textContent='Enviando…';
+    const { data, error }=await db.rpc('estoque_devolver_venda',{
+      p_venda_id:venda.id, p_itens:itens, p_categoria_deducao_id:$('dvCatDeducao').value, p_motivo:motivo,
+      p_data_devolucao:$('dvData').value||null, p_chave_operacao:estDevVendaChaves[venda.id], p_permitir_duplicada:false,
+    });
+    $('dvSalvar').disabled=false; $('dvSalvar').textContent='Confirmar devolução';
+    if(error){ toast('Erro: '+error.message,'err'); return; }
+    delete estDevVendaChaves[venda.id];
+    closeModal();
+    toast(data&&data.pendencia_financeira?('Devolução confirmada. '+data.pendencia_financeira):'Devolução confirmada!');
+    loadEstVendasList();
+  };
+}
+function openEstAcertoFinanceiroInfo(){
+  $('modalRoot').innerHTML=`<div class="overlay"><div class="modal sm">
+    <div class="modal-h"><h2>Acerto financeiro</h2><button class="x" id="mx">×</button></div>
+    <div class="modal-b"><div class="hint">O acerto de dinheiro (reembolso ao cliente, ou aplicar um
+      crédito contra outra cobrança) nunca acontece automaticamente — é sempre uma decisão manual,
+      registrada à parte. Depois de corrigir, estornar ou devolver uma venda, veja o crédito gerado,
+      as compensações já feitas e as pendências na aba <b>Créditos</b>.</div></div>
+    <div class="modal-f"><button class="btn" id="mCancel">Entendi</button></div></div></div>`;
+  $('mx').onclick=$('mCancel').onclick=closeModal;
+}
+
+/* ----- Devolução de compra (0036): crédito do fornecedor pelo valor histórico, separado do valor
+   retirado do estoque pela média — a diferença (se houver) aparece e precisa de uma categoria. ----- */
+let estDevCompraChaves={};
+async function renderEstDevCompraForm(){
+  if(!companyId){ $('estArea').innerHTML='<div class="panel"><div class="empty">Escolha uma empresa no seletor para devolver uma compra.</div></div>'; return; }
+  await refillEstItensSelectSource(companyId);
+  $('estArea').innerHTML=`<div class="panel">
+    <div class="hint">Devolve ao fornecedor uma compra já lançada. O fornecedor é creditado pelo valor
+      histórico da compra; o estoque sai pela média atual — os dois podem ser diferentes, e a diferença
+      (se houver) precisa de uma categoria de destino (linha de Resultado Financeiro).</div>
+    <div class="field"><label>Item *</label><select id="dcItem">${estItemOptionsHTML('')}</select></div>
+    <div id="dcCompras"><div class="hint">Escolha um item para ver as compras.</div></div>
+  </div>`;
+  $('dcItem').onchange=()=>drawEstDevCompraLista($('dcItem').value);
+}
+async function drawEstDevCompraLista(itemId){
+  if(!itemId){ $('dcCompras').innerHTML=''; return; }
+  $('dcCompras').innerHTML='<div class="loading">Carregando…</div>';
+  const { data, error }=await db.from('estoque_movimentos').select('id,data_movimento,quantidade,valor_aquisicao').eq('item_id',itemId).eq('tipo_movimento','entrada_compra').order('data_movimento',{ascending:false});
+  if(error){ $('dcCompras').innerHTML=`<div class="empty">Erro: ${esc(error.message)}</div>`; return; }
+  const { data:devs }=await db.from('estoque_movimentos').select('movimento_origem_id,quantidade').eq('item_id',itemId).eq('tipo_movimento','saida_devolucao_compra');
+  const devolvidoPor={}; (devs||[]).forEach(dv=>{ devolvidoPor[dv.movimento_origem_id]=(devolvidoPor[dv.movimento_origem_id]||0)+Number(dv.quantidade); });
+  const rows=(data||[]).map(m=>({...m, devolvido:devolvidoPor[m.id]||0, resta:Number(m.quantidade)-(devolvidoPor[m.id]||0)}));
+  if(!rows.length){ $('dcCompras').innerHTML='<div class="empty">Nenhuma compra deste item.</div>'; return; }
+  $('dcCompras').innerHTML=`<div style="overflow-x:auto"><table><thead><tr><th>Data</th><th class="r">Comprado</th><th class="r">Já devolvido</th><th class="r">Ainda pode devolver</th><th></th></tr></thead>
+    <tbody>${rows.map(r=>`<tr><td>${fmtDate(r.data_movimento)}</td><td class="r">${Number(r.quantidade)}</td><td class="r">${r.devolvido}</td><td class="r">${r.resta}</td>
+      <td>${r.resta>0.0001?`<button class="mini" data-dc="${r.id}">Devolver</button>`:'—'}</td></tr>`).join('')}</tbody></table></div>`;
+  $('dcCompras').querySelectorAll('[data-dc]').forEach(b=>b.onclick=()=>openEstDevCompraForm(rows.find(x=>x.id===b.dataset.dc)));
+}
+function openEstDevCompraForm(mov){
+  if(!estDevCompraChaves[mov.id]) estDevCompraChaves[mov.id]=estNovaChave();
+  $('modalRoot').innerHTML=`<div class="overlay"><div class="modal sm">
+    <div class="modal-h"><h2>Devolver ao fornecedor</h2><button class="x" id="mx">×</button></div>
+    <div class="modal-b">
+      <div class="field"><label>Quantidade a devolver * (até ${mov.resta})</label><input id="dcQtd" type="number" step="0.0001" min="0" max="${mov.resta}"></div>
+      <div class="field"><label>Motivo * (mín. 5 caracteres)</label><input id="dcMotivo" placeholder="explique a devolução"></div>
+      <div class="field"><label>Data</label><input id="dcData" type="date" value="${todayStr()}"></div>
+      <div class="field" id="dcDifWrap" style="display:none"><label>Categoria da diferença (Resultado Financeiro)</label><div class="field-with-btn"><select id="dcCatDif"><option value="">—</option></select><button type="button" class="btn ghost" id="dcCatDifNovo">+ Nova</button></div>
+        <div class="hint" style="margin-top:4px" id="dcDifTexto"></div></div>
+    </div>
+    <div class="modal-f"><button class="btn ghost" id="mCancel">Cancelar</button><button class="btn" id="dcSalvar">Confirmar</button></div>
+  </div></div>`;
+  $('mx').onclick=$('mCancel').onclick=closeModal;
+  refillCategoriaPorNatureza(companyId,'resultado_financeiro',$('dcCatDif'));
+  $('dcCatDifNovo').onclick=async ()=>{ const novo=await openQuickCategoria('receita',companyId); if(novo) await refillCategoriaPorNatureza(companyId,'resultado_financeiro',$('dcCatDif'),novo.id); };
+  $('dcSalvar').onclick=async ()=>{
+    const qtd=parseFloat($('dcQtd').value), motivo=$('dcMotivo').value.trim();
+    if(!(qtd>0)){ toast('Informe uma quantidade maior que zero.','err'); return; }
+    if(motivo.length<5){ toast('O motivo precisa ter ao menos 5 caracteres.','err'); return; }
+    $('dcSalvar').disabled=true; $('dcSalvar').textContent='Enviando…';
+    const { data, error }=await db.rpc('estoque_devolver_compra',{
+      p_movimento_compra_id:mov.id, p_quantidade:qtd, p_motivo:motivo, p_data_devolucao:$('dcData').value||null,
+      p_chave_operacao:estDevCompraChaves[mov.id], p_permitir_duplicada:false, p_categoria_diferenca_id:$('dcCatDif').value||null,
+    });
+    $('dcSalvar').disabled=false; $('dcSalvar').textContent='Confirmar';
+    if(error){
+      if(/informe p_categoria_diferenca_id/i.test(error.message||'')){
+        $('dcDifWrap').style.display=''; $('dcDifTexto').textContent=error.message;
+        toast('Esta devolução gera uma diferença — escolha a categoria e confirme de novo.','err');
+        return;
+      }
+      toast('Erro: '+error.message,'err'); return;
+    }
+    delete estDevCompraChaves[mov.id];
+    closeModal();
+    toast(`Devolução confirmada! Crédito ao fornecedor: ${money(data.valor_credito)} · retirado do estoque: ${money(data.valor_removido_estoque)}${data.diferenca?(' · diferença: '+money(data.diferenca)):''}${data.pendencia_financeira?(' · '+data.pendencia_financeira):''}`);
+    renderEstoque();
+  };
+}
+
+/* ----- Créditos (0036): saldo disponível, compensações e reversões auditáveis, de cliente ou de
+   fornecedor. Nunca move caixa — só a coluna valor_compensado_credito, separada de dinheiro de verdade. ----- */
+let estCredState={tipo:'cliente', id:''};
+async function renderEstCreditos(){
+  if(!companyId){ $('estArea').innerHTML='<div class="panel"><div class="empty">Escolha uma empresa no seletor.</div></div>'; return; }
+  $('estArea').innerHTML=`<div class="panel">
+    <div class="row2">
+      <div class="field"><label>Tipo</label><select id="crTipo"><option value="cliente" ${estCredState.tipo==='cliente'?'selected':''}>Cliente</option><option value="fornecedor" ${estCredState.tipo==='fornecedor'?'selected':''}>Fornecedor</option></select></div>
+      <div class="field"><label id="crIdLabel">${estCredState.tipo==='cliente'?'Cliente':'Fornecedor'}</label><select id="crId"><option value="">—</option></select></div>
+    </div>
+    <div id="crBody"></div>
+  </div>`;
+  const refill=async ()=>{ await refillContraSelect(estCredState.tipo==='cliente'?'customers':'suppliers', companyId, $('crId'), estCredState.id); };
+  await refill();
+  $('crTipo').onchange=async ()=>{ estCredState.tipo=$('crTipo').value; estCredState.id=''; $('crIdLabel').textContent=estCredState.tipo==='cliente'?'Cliente':'Fornecedor'; await refill(); $('crBody').innerHTML=''; };
+  $('crId').onchange=()=>{ estCredState.id=$('crId').value; loadEstCreditos(); };
+  if(estCredState.id) await loadEstCreditos();
+}
+async function loadEstCreditos(){
+  if(!estCredState.id){ $('crBody').innerHTML=''; return; }
+  $('crBody').innerHTML='<div class="loading">Carregando…</div>';
+  const cliente=estCredState.tipo==='cliente';
+  const saldoFn=cliente?'estoque_saldo_credito_cliente':'estoque_saldo_credito_fornecedor';
+  const idParam=cliente?'p_customer_id':'p_supplier_id';
+  const tabela=cliente?'clientes_creditos_mov':'fornecedores_creditos_mov';
+  const [{data:saldo},{data:mov,error}]=await Promise.all([
+    db.rpc(saldoFn,{[idParam]:estCredState.id}),
+    db.from(tabela).select('*').eq(cliente?'customer_id':'supplier_id',estCredState.id).order('created_at',{ascending:false}),
+  ]);
+  if(error){ $('crBody').innerHTML=`<div class="empty">Erro: ${esc(error.message)}</div>`; return; }
+  const revertidos=new Set((mov||[]).filter(m=>m.reversao_de_id).map(m=>m.reversao_de_id));
+  const TIPO_LBL={credito_gerado:'Crédito gerado',credito_usado:'Compensação',credito_devolvido:'Reversão',obrigacao_reembolso:'Obrigação de reembolso',obrigacao_fornecedor:'Obrigação do fornecedor'};
+  const rows=(mov||[]).map(m=>{
+    const podeDesfazer=m.tipo==='credito_usado' && !revertidos.has(m.id);
+    const sinal=m.tipo==='credito_usado'?'−':'+';
+    return `<tr><td>${fmtDate((m.created_at||'').slice(0,10))}</td><td>${esc(TIPO_LBL[m.tipo]||m.tipo)}</td><td class="r">${sinal}${money(m.valor)}</td><td>${esc(m.motivo)}</td>
+      <td>${podeDesfazer?`<button class="lnk del" data-desfazer="${m.id}">Desfazer</button>`:'—'}</td></tr>`;
+  }).join('');
+  $('crBody').innerHTML=`<div class="updated">Saldo disponível: <b>${money(saldo||0)}</b></div>
+    <div class="act" style="margin:10px 0"><button class="btn ghost" id="crCompensar">Compensar contra uma parcela aberta</button></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Tipo</th><th class="r">Valor</th><th>Motivo</th><th></th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="5"><div class="empty">Nenhum movimento de crédito ainda.</div></td></tr>'}</tbody></table></div>`;
+  $('crCompensar').onclick=()=>openEstCompensarCredito();
+  $('crBody').querySelectorAll('[data-desfazer]').forEach(b=>b.onclick=()=>openEstDesfazerCompensacao(b.dataset.desfazer));
+}
+function openEstDesfazerCompensacao(movId){
+  const d=el('div','overlay'); d.style.zIndex='60';
+  d.innerHTML=`<div class="modal sm"><div class="modal-h"><h2>Desfazer compensação</h2><button class="x">×</button></div>
+    <div class="modal-b"><div class="hint">Restaura o crédito e o saldo da parcela — nunca move
+      dinheiro. Fica registrado, auditável, e não pode ser desfeito duas vezes.</div>
+      <div class="field"><label>Motivo * (mín. 5 caracteres)</label><input id="dfMotivo" placeholder="por que está desfazendo"></div></div>
+    <div class="modal-f"><button class="btn ghost" data-no>Cancelar</button><button class="btn danger" data-yes>Desfazer</button></div></div>`;
+  document.body.appendChild(d);
+  const done=()=>{ d.remove(); };
+  d.querySelector('.x').onclick=d.querySelector('[data-no]').onclick=done;
+  d.querySelector('[data-yes]').onclick=async ()=>{
+    const motivo=d.querySelector('#dfMotivo').value.trim();
+    if(motivo.length<5){ toast('O motivo precisa ter ao menos 5 caracteres.','err'); return; }
+    const fn=estCredState.tipo==='cliente'?'estoque_desfazer_compensacao_credito_cliente':'estoque_desfazer_compensacao_credito_fornecedor';
+    const btn=d.querySelector('[data-yes]'); btn.disabled=true; btn.textContent='Desfazendo…';
+    const { error }=await db.rpc(fn,{p_credito_mov_id:movId,p_motivo:motivo});
+    btn.disabled=false; btn.textContent='Desfazer';
+    if(error){ toast('Erro: '+error.message,'err'); return; }
+    done(); toast('Compensação desfeita.'); loadEstCreditos();
+  };
+}
+async function openEstCompensarCredito(){
+  const cliente=estCredState.tipo==='cliente';
+  const tabela=cliente?'receivable_installments':'payable_installments';
+  const fkTbl=cliente?'receivables':'payables';
+  const contraCol=cliente?'customer_id':'supplier_id';
+  const colPago=cliente?'valor_recebido':'valor_pago';
+  const { data:titulos }=await db.from(fkTbl).select('id, '+tabela+'(id,numero,valor,'+colPago+',valor_compensado_credito,status,vencimento)').eq(contraCol,estCredState.id).eq('company_id',companyId);
+  const parcelas=[];
+  (titulos||[]).forEach(t=>(t[tabela]||[]).forEach(i=>{ if(!['recebido','pago','cancelado'].includes(i.status)) parcelas.push(i); }));
+  $('modalRoot').innerHTML=`<div class="overlay"><div class="modal sm">
+    <div class="modal-h"><h2>Compensar crédito</h2><button class="x" id="mx">×</button></div>
+    <div class="modal-b">
+      ${parcelas.length?`<div class="field"><label>Parcela aberta</label><select id="cpParcela">${parcelas.map(p=>{
+        const pago=p.valor_recebido||p.valor_pago||0, aberto=p.valor-pago-(p.valor_compensado_credito||0);
+        return `<option value="${p.id}">${fmtDate(p.vencimento)} — parcela ${p.numero} — saldo ${money(aberto)}</option>`;
+      }).join('')}</select></div>
+      <div class="field"><label>Valor a compensar *</label><input id="cpValor" type="number" step="0.01" min="0"></div>
+      <div class="field"><label>Motivo * (mín. 5 caracteres)</label><input id="cpMotivo" placeholder="ex: compensação manual"></div>`
+      :'<div class="empty">Nenhuma parcela aberta para este '+(cliente?'cliente':'fornecedor')+'.</div>'}
+    </div>
+    <div class="modal-f"><button class="btn ghost" id="mCancel">Cancelar</button>${parcelas.length?'<button class="btn" id="cpSalvar">Compensar</button>':''}</div>
+  </div></div>`;
+  $('mx').onclick=$('mCancel').onclick=closeModal;
+  if(!parcelas.length) return;
+  $('cpSalvar').onclick=async ()=>{
+    const valor=parseFloat($('cpValor').value), motivo=$('cpMotivo').value.trim();
+    if(!(valor>0)){ toast('Informe um valor maior que zero.','err'); return; }
+    if(motivo.length<5){ toast('O motivo precisa ter ao menos 5 caracteres.','err'); return; }
+    const fn=cliente?'estoque_compensar_credito_cliente':'estoque_compensar_credito_fornecedor';
+    const idParam=cliente?'p_customer_id':'p_supplier_id';
+    $('cpSalvar').disabled=true; $('cpSalvar').textContent='Compensando…';
+    const { error }=await db.rpc(fn,{[idParam]:estCredState.id,p_installment_id:$('cpParcela').value,p_valor:valor,p_motivo:motivo});
+    $('cpSalvar').disabled=false; $('cpSalvar').textContent='Compensar';
+    if(error){ toast('Erro: '+error.message,'err'); return; }
+    closeModal(); toast('Compensado!'); loadEstCreditos();
+  };
+}
+
 /* ---------- CATEGORIAS (hierárquicas) ---------- */
 let catRows=[];
 async function renderCategorias(){
@@ -2550,11 +3477,18 @@ function drePeriodos(){
     cols:[{t:'val',p:0},{t:'av',p:0},{t:'val',p:1},{t:'av',p:1},{t:'var',a:0,b:1},{t:'ah',a:0,b:1}] };
 }
 // soma por natureza (e por categoria, pro detalhamento) dentro de um período
+// origem de cada linha de interno.dre_realizado: 'receber'/'pagar' (títulos normais), 'baixa'
+// (juros/multas/descontos informados na baixa), 'estoque' (CMV/perda/consumo pelo movimento físico,
+// 0034) e 'correcao_venda' (lançamento direto — correção, estorno, devolução ou diferença de compra,
+// 0035/0036). Guardado por categoria pra permitir identificar a origem na tela (0036).
+const ORIGEM_LABEL={receber:'Título a receber',pagar:'Título a pagar',baixa:'Juros/multas da baixa',
+  estoque:'Movimento de estoque (venda/perda/consumo)',correcao_venda:'Correção/estorno/devolução (lançamento direto)'};
 function dreAgg(data, ini, fim){
   const out={};
   data.forEach(d=>{ if(!d.natureza || d.mes<ini || d.mes>fim) return;
     const o=out[d.natureza]||(out[d.natureza]={total:0,cats:{}}); const v=dreValor(d); o.total+=v;
-    const k=d.categoria_id||'_baixas'; const c=o.cats[k]||(o.cats[k]={nome:d.categoria,valor:0}); c.valor+=v; });
+    const k=d.categoria_id||'_baixas'; const c=o.cats[k]||(o.cats[k]={nome:d.categoria,valor:0,porOrigem:{}}); c.valor+=v;
+    c.porOrigem[d.origem]=(c.porOrigem[d.origem]||0)+v; });
   return out;
 }
 // valores das linhas e subtotais da DRE pra um período
@@ -2635,13 +3569,27 @@ function openDreDetalhe(i){
   const it=dreItems[i]; const {per,aggs}=dreView;
   const pIdx=per.cols.filter(c=>c.t==='val').map(c=>c.p);
   const cats={};
-  pIdx.forEach(p=>{ const a=aggs[p][it.natureza]; if(!a) return; Object.entries(a.cats).forEach(([k,c])=>{ (cats[k]=cats[k]||{nome:c.nome,v:{}}).v[p]=c.valor; }); });
+  // só soma a composição por origem do período PRINCIPAL (pIdx[0]): "mes" e "trimestral" incluem
+  // uma coluna de acumulado/total que cobre o mesmo período das demais colunas — somar por origem em
+  // todas as colunas contaria a mesma movimentação mais de uma vez.
+  pIdx.forEach(p=>{ const a=aggs[p][it.natureza]; if(!a) return; Object.entries(a.cats).forEach(([k,c])=>{
+    const slot=(cats[k]=cats[k]||{nome:c.nome,v:{},porOrigemTotal:{}}); slot.v[p]=c.valor;
+    if(p===pIdx[0]) Object.entries(c.porOrigem||{}).forEach(([o,val])=>{ slot.porOrigemTotal[o]=(slot.porOrigemTotal[o]||0)+val; });
+  }); });
   const lista=Object.values(cats).sort((a,b)=>Math.abs(b.v[pIdx[0]]||0)-Math.abs(a.v[pIdx[0]]||0));
   const tot=p=>lista.reduce((s,c)=>s+(c.v[p]||0),0);
+  // origem (0036): quando mais de uma origem contribui pra mesma categoria (ex.: CMV da venda +
+  // contrapartida de uma correção/devolução), mostra a composição — permite identificar de onde veio
+  // cada parte do valor de estoque/correção, sem precisar abrir mais telas.
+  const origemLinha=c=>{
+    const origens=Object.entries(c.porOrigemTotal||{}).filter(([,v])=>Math.abs(v)>0.005);
+    if(origens.length<2) return '';
+    return `<div class="hint" style="margin-top:2px">${origens.map(([o,v])=>`${esc(ORIGEM_LABEL[o]||o)}: ${money(v)}`).join(' · ')}</div>`;
+  };
   $('modalRoot').innerHTML=`<div class="overlay"><div class="modal ${pIdx.length>4?'xl':''}">
     <div class="modal-h"><h2>${esc(it.titulo.replace(/^[(=+\-\/)\s]+/,''))}</h2><button class="x" id="mx">×</button></div>
     <div class="modal-b">${lista.length?`<div style="overflow-x:auto"><table><thead><tr><th>Categoria</th>${pIdx.map(p=>`<th class="r">${esc(per.P[p].label)}</th>`).join('')}</tr></thead>
-      <tbody>${lista.map(c=>`<tr><td>${esc(c.nome)}</td>${pIdx.map(p=>`<td class="r ${(c.v[p]||0)<0?'dre-neg':''}">${money(c.v[p]||0)}</td>`).join('')}</tr>`).join('')}
+      <tbody>${lista.map(c=>`<tr><td>${esc(c.nome)}${origemLinha(c)}</td>${pIdx.map(p=>`<td class="r ${(c.v[p]||0)<0?'dre-neg':''}">${money(c.v[p]||0)}</td>`).join('')}</tr>`).join('')}
       <tr class="dre-sub"><td>Total</td>${pIdx.map(p=>`<td class="r">${money(tot(p))}</td>`).join('')}</tr></tbody></table></div>`
       :'<div class="empty">Nenhum valor nesta linha no período.</div>'}
       ${it.natureza==='resultado_financeiro'?'<div class="hint" style="margin-top:10px">Receitas financeiras entram positivas e despesas financeiras negativas. “Juros, multas e descontos (baixas)” vem do que foi informado nas baixas e conciliações, pela data do pagamento.</div>':''}
