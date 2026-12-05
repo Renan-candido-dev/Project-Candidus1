@@ -666,7 +666,7 @@ async function toggleFav(v){
   }
   renderMenu();
 }
-function setView(v){ currentView=v; navExpanded=groupFor(v)?.gid||navExpanded; if(navQuery){ navQuery=''; const si=$('navSearch'); if(si) si.value=''; } renderMenu(); const bp=document.getElementById('bellPanel'); if(bp) bp.remove(); if(v==='dashboard')Promise.resolve(renderDashboard()).then(injetarAlertasDashboard); else if(v==='alertas')renderAlertas(); else if(v==='exportar')renderExportar(); else if(v==='auditoria')renderAuditoria(); else if(v==='projecao')renderProjecao(); else if(v==='fechamento')renderFechamento(); else if(v==='relatorio')renderRelatorio(); else if(v==='rentabilidade')renderRentabilidade(); else if(v==='extrato')renderExtrato(); else if(v==='contas-receber')renderContasReceber(); else if(v==='contas-pagar')renderContasPagar(); else if(v==='categorias')renderCategorias(); else if(v==='fluxo-caixa')renderFluxo(); else if(v==='cartoes')renderCartoes(); else if(v==='importar')renderImportar(); else if(v==='conciliacao')renderConciliacao(); else if(v==='baixa-lote')renderBaixaLote(); else if(v==='recorrentes')renderRecorrentes(); else if(v==='dda')renderDda(); else if(v==='seguranca')renderSegurancaConta(); else if(v==='pendencias')renderPendencias(); else if(v==='tarefas')renderTarefas(); else if(v==='documentos')renderDocumentos(); else if(v==='dre')renderDre(); else if(v==='custos')renderCustos(); else if(v==='orcamento')renderOrcamento(); else if(v==='realizado-orcado')renderRxO(); else if(v==='indicadores')renderIndicadores(); else if(v==='empresas')renderEmpresas(); else if(v==='limpar-movimentacao')renderLimparMov(); else if(v==='estoque')renderEstoque(); else if(['clientes','fornecedores','centros-custo','contas-financeiras'].includes(v))renderCadastro(v); }
+function setView(v){ estReqToken++; currentView=v; navExpanded=groupFor(v)?.gid||navExpanded; if(navQuery){ navQuery=''; const si=$('navSearch'); if(si) si.value=''; } renderMenu(); const bp=document.getElementById('bellPanel'); if(bp) bp.remove(); if(v==='dashboard')Promise.resolve(renderDashboard()).then(injetarAlertasDashboard); else if(v==='alertas')renderAlertas(); else if(v==='exportar')renderExportar(); else if(v==='auditoria')renderAuditoria(); else if(v==='projecao')renderProjecao(); else if(v==='fechamento')renderFechamento(); else if(v==='relatorio')renderRelatorio(); else if(v==='rentabilidade')renderRentabilidade(); else if(v==='extrato')renderExtrato(); else if(v==='contas-receber')renderContasReceber(); else if(v==='contas-pagar')renderContasPagar(); else if(v==='categorias')renderCategorias(); else if(v==='fluxo-caixa')renderFluxo(); else if(v==='cartoes')renderCartoes(); else if(v==='importar')renderImportar(); else if(v==='conciliacao')renderConciliacao(); else if(v==='baixa-lote')renderBaixaLote(); else if(v==='recorrentes')renderRecorrentes(); else if(v==='dda')renderDda(); else if(v==='seguranca')renderSegurancaConta(); else if(v==='pendencias')renderPendencias(); else if(v==='tarefas')renderTarefas(); else if(v==='documentos')renderDocumentos(); else if(v==='dre')renderDre(); else if(v==='custos')renderCustos(); else if(v==='orcamento')renderOrcamento(); else if(v==='realizado-orcado')renderRxO(); else if(v==='indicadores')renderIndicadores(); else if(v==='empresas')renderEmpresas(); else if(v==='limpar-movimentacao')renderLimparMov(); else if(v==='estoque')renderEstoque(); else if(['clientes','fornecedores','centros-custo','contas-financeiras'].includes(v))renderCadastro(v); }
 
 function showLoginMsg(t,type='err'){ $('loginMsg').innerHTML=`<div class="msg ${type}">${t}</div>`; }
 function applyTheme(t){ document.body.classList.toggle('dark', t==='dark'); const b=$('themeToggle'); if(b) b.textContent = t==='dark'?'☀️':'🌙'; }
@@ -1722,6 +1722,12 @@ const EST_MOV_LABEL={
 let estState={ tab:'itens' };
 let estItens=[], estSaldoRows=[], estItensAtivosCache=[], estCompraChave=null, estCompraRows=[];
 const EST_TIPOS_ESTORNAVEIS=['entrada_compra','entrada_ajuste','saida_ajuste'];
+// Pendência 05/12/2026: resposta atrasada de loadEstItens/loadEstSaldo sobrescrevendo uma tela ou
+// empresa já trocada. estReqToken identifica a chamada mais recente; some com companyId (capturados
+// ANTES do await) para identificar o contexto — só aplica o resultado (sucesso ou erro) se os dois
+// ainda baterem quando a consulta volta. Incrementado em setView (sai do módulo) e em renderEstoque
+// (troca de aba/empresa dentro do módulo).
+let estReqToken=0;
 function estRestricoesHTML(){
   return `<div class="hint" style="margin-bottom:14px"><b>Produtos e Estoque.</b> Venda (revenda ou
     preparo por ficha técnica) reconhece CMV na DRE; correção de registro, estorno rápido e devolução
@@ -1732,6 +1738,7 @@ function estRestricoesHTML(){
     DRE sozinha — o custo só é reconhecido quando o item sai (venda, perda ou consumo).</div>`;
 }
 async function renderEstoque(){
+  estReqToken++;
   $('main').innerHTML=`<div class="page-h"><h1>Produtos e Estoque</h1><span class="scope">${companyId?'':'· todas as empresas'}</span><div class="spacer"></div></div>
     ${estRestricoesHTML()}
     <div class="seg" style="max-width:980px;margin-bottom:18px;flex-wrap:wrap">
@@ -1758,14 +1765,19 @@ async function renderEstoque(){
 
 /* ----- Itens (cadastro) ----- */
 async function loadEstItens(){
+  const meuToken=estReqToken, minhaEmpresa=companyId;
   $('estArea').innerHTML=`<div class="page-h" style="margin:0 0 10px"><div class="spacer"></div><button class="btn" id="btnEstNovoItem">+ Novo item</button></div><div id="estItensBody"><div class="loading">Carregando…</div></div>`;
   $('btnEstNovoItem').onclick=()=>openEstItemForm(null);
   try{
     const { data, error }=await scopeQ(db.from('estoque_itens').select('id,company_id,codigo,nome,tipo,unidade,estoque_minimo,ativo,companies(nome_fantasia,razao_social)')).order('tipo').order('nome');
+    if(meuToken!==estReqToken || minhaEmpresa!==companyId) return; // resposta atrasada: tela ou empresa já mudou
     if(error) throw error;
     estItens=data||[];
     drawEstItens();
-  }catch(err){ $('estItensBody').innerHTML=`<div class="panel"><div class="empty">Erro ao carregar.<br><small>${esc(err.message||err)}</small></div></div>`; }
+  }catch(err){
+    if(meuToken!==estReqToken || minhaEmpresa!==companyId) return; // idem, erro de uma consulta que já não vale mais
+    $('estItensBody').innerHTML=`<div class="panel"><div class="empty">Erro ao carregar.<br><small>${esc(err.message||err)}</small></div></div>`;
+  }
 }
 function drawEstItens(){
   if(!estItens.length){ $('estItensBody').innerHTML='<div class="panel"><div class="empty">Nenhum item cadastrado.</div></div>'; return; }
@@ -1834,13 +1846,18 @@ async function openEstItemForm(rec){
 /* ----- Saldo e extrato (com estorno do último movimento elegível) ----- */
 async function loadEstSaldo(){
   if(!companyId){ $('estArea').innerHTML='<div class="panel"><div class="empty">Escolha uma empresa no seletor para ver o saldo de estoque.</div></div>'; return; }
+  const meuToken=estReqToken, minhaEmpresa=companyId;
   $('estArea').innerHTML='<div id="estSaldoBody"><div class="loading">Carregando…</div></div>';
   try{
     const { data, error }=await db.rpc('estoque_saldo_atual',{p_company_id:companyId});
+    if(meuToken!==estReqToken || minhaEmpresa!==companyId) return; // resposta atrasada: tela ou empresa já mudou
     if(error) throw error;
     estSaldoRows=data||[];
     drawEstSaldo();
-  }catch(err){ $('estSaldoBody').innerHTML=`<div class="panel"><div class="empty">Erro ao carregar.<br><small>${esc(err.message||err)}</small></div></div>`; }
+  }catch(err){
+    if(meuToken!==estReqToken || minhaEmpresa!==companyId) return; // idem, erro de uma consulta que já não vale mais
+    $('estSaldoBody').innerHTML=`<div class="panel"><div class="empty">Erro ao carregar.<br><small>${esc(err.message||err)}</small></div></div>`;
+  }
 }
 function drawEstSaldo(){
   if(!estSaldoRows.length){ $('estSaldoBody').innerHTML='<div class="panel"><div class="empty">Nenhum item com saldo nesta empresa.</div></div>'; return; }
