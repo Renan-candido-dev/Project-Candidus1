@@ -500,6 +500,8 @@ function toast(msg,type='ok'){
 }
 
 let companies=[], companyId=null, currentView='dashboard';
+// Corrida de navegação (Dashboard): identifica a renderização/empresa mais recente, como no Estoque (estReqToken).
+let dashReqToken=0;
 let meuPerfil='';  // perfil do usuário logado (o banco é quem garante as permissões)
 const PERFIL_LABEL={administrador:'Administrador',gestor:'Gestor',financeiro:'Financeiro',bpo:'BPO',contador:'Contador',visualizacao:'Visualização'};
 let favSet=new Set(), userId=null;
@@ -666,7 +668,7 @@ async function toggleFav(v){
   }
   renderMenu();
 }
-function setView(v){ estReqToken++; currentView=v; navExpanded=groupFor(v)?.gid||navExpanded; if(navQuery){ navQuery=''; const si=$('navSearch'); if(si) si.value=''; } renderMenu(); const bp=document.getElementById('bellPanel'); if(bp) bp.remove(); if(v==='dashboard')Promise.resolve(renderDashboard()).then(injetarAlertasDashboard); else if(v==='alertas')renderAlertas(); else if(v==='exportar')renderExportar(); else if(v==='auditoria')renderAuditoria(); else if(v==='projecao')renderProjecao(); else if(v==='fechamento')renderFechamento(); else if(v==='relatorio')renderRelatorio(); else if(v==='rentabilidade')renderRentabilidade(); else if(v==='extrato')renderExtrato(); else if(v==='contas-receber')renderContasReceber(); else if(v==='contas-pagar')renderContasPagar(); else if(v==='categorias')renderCategorias(); else if(v==='fluxo-caixa')renderFluxo(); else if(v==='cartoes')renderCartoes(); else if(v==='importar')renderImportar(); else if(v==='conciliacao')renderConciliacao(); else if(v==='baixa-lote')renderBaixaLote(); else if(v==='recorrentes')renderRecorrentes(); else if(v==='dda')renderDda(); else if(v==='seguranca')renderSegurancaConta(); else if(v==='pendencias')renderPendencias(); else if(v==='tarefas')renderTarefas(); else if(v==='documentos')renderDocumentos(); else if(v==='dre')renderDre(); else if(v==='custos')renderCustos(); else if(v==='orcamento')renderOrcamento(); else if(v==='realizado-orcado')renderRxO(); else if(v==='indicadores')renderIndicadores(); else if(v==='empresas')renderEmpresas(); else if(v==='limpar-movimentacao')renderLimparMov(); else if(v==='estoque')renderEstoque(); else if(['clientes','fornecedores','centros-custo','contas-financeiras'].includes(v))renderCadastro(v); }
+function setView(v){ estReqToken++; dashReqToken++; currentView=v; navExpanded=groupFor(v)?.gid||navExpanded; if(navQuery){ navQuery=''; const si=$('navSearch'); if(si) si.value=''; } renderMenu(); const bp=document.getElementById('bellPanel'); if(bp) bp.remove(); if(v==='dashboard'){ const meuDashToken=dashReqToken, minhaDashEmpresa=companyId; Promise.resolve(renderDashboard(meuDashToken,minhaDashEmpresa)).then(()=>injetarAlertasDashboard(meuDashToken,minhaDashEmpresa)); } else if(v==='alertas')renderAlertas(); else if(v==='exportar')renderExportar(); else if(v==='auditoria')renderAuditoria(); else if(v==='projecao')renderProjecao(); else if(v==='fechamento')renderFechamento(); else if(v==='relatorio')renderRelatorio(); else if(v==='rentabilidade')renderRentabilidade(); else if(v==='extrato')renderExtrato(); else if(v==='contas-receber')renderContasReceber(); else if(v==='contas-pagar')renderContasPagar(); else if(v==='categorias')renderCategorias(); else if(v==='fluxo-caixa')renderFluxo(); else if(v==='cartoes')renderCartoes(); else if(v==='importar')renderImportar(); else if(v==='conciliacao')renderConciliacao(); else if(v==='baixa-lote')renderBaixaLote(); else if(v==='recorrentes')renderRecorrentes(); else if(v==='dda')renderDda(); else if(v==='seguranca')renderSegurancaConta(); else if(v==='pendencias')renderPendencias(); else if(v==='tarefas')renderTarefas(); else if(v==='documentos')renderDocumentos(); else if(v==='dre')renderDre(); else if(v==='custos')renderCustos(); else if(v==='orcamento')renderOrcamento(); else if(v==='realizado-orcado')renderRxO(); else if(v==='indicadores')renderIndicadores(); else if(v==='empresas')renderEmpresas(); else if(v==='limpar-movimentacao')renderLimparMov(); else if(v==='estoque')renderEstoque(); else if(['clientes','fornecedores','centros-custo','contas-financeiras'].includes(v))renderCadastro(v); }
 
 function showLoginMsg(t,type='err'){ $('loginMsg').innerHTML=`<div class="msg ${type}">${t}</div>`; }
 function applyTheme(t){ document.body.classList.toggle('dark', t==='dark'); const b=$('themeToggle'); if(b) b.textContent = t==='dark'?'☀️':'🌙'; }
@@ -730,11 +732,11 @@ async function loadCompanies(){
   companies = data||[];
   const sel=$('companySel');
   sel.innerHTML='<option value="">Todas as empresas</option>'+companies.map(c=>`<option value="${c.id}">${esc(c.nome_fantasia||c.razao_social)}</option>`).join('');
-  sel.onchange=()=>{ companyId=sel.value||null; setView(currentView); carregarAlertas(); };
+  sel.onchange=()=>{ companyId=sel.value||null; invalidarSeloAlertas(); setView(currentView); carregarAlertas(); };
 }
 
-function dashSelectCompany(id){ companyId=id; const sel=$('companySel'); if(sel) sel.value=id; setView('dashboard'); }
-async function renderDashboardConsolidado(){
+function dashSelectCompany(id){ companyId=id; invalidarSeloAlertas(); const sel=$('companySel'); if(sel) sel.value=id; setView('dashboard'); }
+async function renderDashboardConsolidado(meuToken,minhaEmpresa){
   $('main').innerHTML=`<div class="page-h"><h1>Visão geral da Candidus</h1><span class="scope">· todas as empresas</span></div>
     <div class="updated">Atualizado agora · ${new Date().toLocaleString('pt-BR')}</div>
     <div id="dashArea"><div class="loading">Carregando dados…</div></div>`;
@@ -744,7 +746,9 @@ async function renderDashboardConsolidado(){
       db.from('tasks').select('prazo,status,company_id'),
       db.from('bank_transactions').select('id',{count:'exact',head:true}).eq('conciliado',false).eq('origem','importado').in('tipo',['entrada','saida']),
     ]);
-    if(!$('dashArea')) return;   // o usuário trocou de tela durante a carga
+    // resposta antiga: o usuário já trocou de tela, de empresa, ou pediu outra atualização — não escreve por cima da renderização atual
+    if(meuToken!==dashReqToken || minhaEmpresa!==companyId) return;
+    if(!$('dashArea')) return;
     for(const r of [res,tsk]) if(r.error) throw r.error;
     const per={}; // company_id -> agregados (somados no banco: sem limite de 1.000 linhas)
     (res.data||[]).forEach(x=>{ per[x.company_id]={saldoI:Number(x.saldo),ent:0,sai:0,aReceber:Number(x.receber_aberto),aPagar:Number(x.pagar_aberto),vencR:Number(x.receber_vencido),vencP:Number(x.pagar_vencido)}; });
@@ -780,10 +784,13 @@ async function renderDashboardConsolidado(){
       <tbody>${rows}</tbody></table></div>
       <div class="hint" style="margin-top:10px">Os saldos são de cada empresa separadamente — não há soma de caixa entre clientes diferentes.</div>`;
     $('dashArea').querySelectorAll('[data-co]').forEach(tr=>tr.onclick=()=>dashSelectCompany(tr.dataset.co));
-  }catch(err){ if($('dashArea')) $('dashArea').innerHTML=`<div class="panel"><div class="empty">Não foi possível carregar.<br><small>${esc(err.message||err)}</small></div></div>`; }
+  }catch(err){
+    if(meuToken!==dashReqToken || minhaEmpresa!==companyId) return;
+    if($('dashArea')) $('dashArea').innerHTML=`<div class="panel"><div class="empty">Não foi possível carregar.<br><small>${esc(err.message||err)}</small></div></div>`;
+  }
 }
-async function renderDashboard(){
-  if(!companyId) return renderDashboardConsolidado();
+async function renderDashboard(meuToken,minhaEmpresa){
+  if(!companyId) return renderDashboardConsolidado(meuToken,minhaEmpresa);
   const m=$('main');
   m.innerHTML=`<div class="page-h"><h1>Dashboard</h1><span class="scope">${esc(coName(companyId))}</span></div>
     <div class="updated">Atualizado agora · ${new Date().toLocaleString('pt-BR')}</div>
@@ -795,6 +802,9 @@ async function renderDashboard(){
       vw('vw_contas_receber','a_vencer',true), vw('vw_contas_pagar','a_vencer',true),
       vw('vw_contas_receber','vencido',true),  vw('vw_contas_pagar','vencido',true),
     ]);
+    // resposta antiga: contexto (renderização/empresa) já mudou — descarta sem tocar no DOM
+    if(meuToken!==dashReqToken || minhaEmpresa!==companyId) return;
+    if(!$('dashArea')) return;
     for(const r of [res,pR,pP,vR,vP]) if(r.error) throw r.error;
     const z=(res.data||[])[0]||{}, N=k=>Number(z[k]||0);
     const saldoAtual=N('saldo'), aReceber=N('receber_aberto'), aPagar=N('pagar_aberto');
@@ -826,7 +836,8 @@ async function renderDashboard(){
           </tbody></table></div>
       </div>`;
   }catch(err){
-    $('dashArea').innerHTML=`<div class="panel"><div class="empty">Não foi possível carregar os dados.<br><small>${esc(err.message||err)}</small></div></div>`;
+    if(meuToken!==dashReqToken || minhaEmpresa!==companyId) return;
+    if($('dashArea')) $('dashArea').innerHTML=`<div class="panel"><div class="empty">Não foi possível carregar os dados.<br><small>${esc(err.message||err)}</small></div></div>`;
   }
 }
 
@@ -6727,17 +6738,56 @@ const AL_TIPOS={saldo:'Saldo negativo / abaixo do mínimo',caixa30:'Caixa negati
   receber_vencido:'Contas a receber vencidas',conciliar:'Extrato sem conciliar',extrato:'Extrato desatualizado',conferencia:'Saldo não bate com o banco',
   fechamento:'Mês anterior aberto',sem_categoria:'Lançamentos sem categoria',anomalia:'Gasto fora do padrão',duplicado:'Movimentos duplicados',
   recorrencia:'Recorrências pendentes',tarefas:'Tarefas atrasadas'};
-let alertasCache=[], alertasTimer=null, alSevFiltro='';
+let alertasCache=[], alertasCacheEmpresa, alertasTimer=null, alSevFiltro='', alReqToken=0, alertasEmVoo=null;
+// alertasCacheEmpresa identifica de qual empresa é o conteúdo atual de alertasCache — quem consome o cache
+// deve conferir que alertasCacheEmpresa === a empresa que pediu, antes de desenhar (ver aguardarAlertas).
+// Nunca assumir que o cache é da empresa atual só porque existe.
+function invalidarSeloAlertas(){ const b=$('bellBadge'); if(b) b.style.display='none'; }   // chamar assim que companyId mudar, antes de qualquer consulta
 async function carregarAlertas(){
-  try{
-    const { data, error }=await db.rpc('alertas',{ p_company:companyId||null });
-    if(error) throw error;
-    alertasCache=data||[];
-  }catch(e){ alertasCache=[]; }
-  const n=alertasCache.filter(a=>a.sev!=='info').length, crit=alertasCache.some(a=>a.sev==='critico');
-  const b=$('bellBadge'); if(b){ b.textContent=n>99?'99+':(n||''); b.style.display=n?'':'none'; b.classList.toggle('crit',crit); }
-  if(!alertasTimer) alertasTimer=setInterval(carregarAlertas,5*60*1000);
-  return alertasCache;
+  const minhaEmpresa=companyId;
+  // já existe uma consulta em andamento para esta mesma empresa: compartilha essa Promise em vez de
+  // disparar outra — duas chamadas concorrentes da mesma empresa não podem invalidar uma à outra em ciclo.
+  if(alertasEmVoo && alertasEmVoo.empresa===minhaEmpresa) return alertasEmVoo.promise;
+  // identifica a chamada mais recente (independente de qual empresa, e independente da ordem de resposta):
+  // uma chamada mais nova sempre vence, mesmo se a resposta dela chegar antes ou depois.
+  const meuToken=++alReqToken;
+  if(alertasCacheEmpresa!==minhaEmpresa) invalidarSeloAlertas();   // segurança extra: já devia ter sido invalidado na troca de empresa
+  const promise=(async()=>{
+    let dados;
+    try{
+      const { data, error }=await db.rpc('alertas',{ p_company:minhaEmpresa||null });
+      if(error) throw error;
+      dados=data||[];
+    }catch(e){ dados=[]; }
+    // libera a referência "em andamento" só se ainda for esta mesma consulta — a conclusão de uma consulta
+    // antiga não pode apagar a referência de uma consulta nova que já a substituiu.
+    if(alertasEmVoo && alertasEmVoo.token===meuToken) alertasEmVoo=null;
+    // resposta superada (uma chamada mais nova já assumiu) ou a empresa selecionada já mudou: descarta sem
+    // gravar — e não devolve o cache antigo como se fosse um resultado válido desta chamada.
+    if(meuToken!==alReqToken || minhaEmpresa!==companyId) return null;
+    alertasCache=dados; alertasCacheEmpresa=minhaEmpresa;
+    const n=alertasCache.filter(a=>a.sev!=='info').length, crit=alertasCache.some(a=>a.sev==='critico');
+    const b=$('bellBadge'); if(b){ b.textContent=n>99?'99+':(n||''); b.style.display=n?'':'none'; b.classList.toggle('crit',crit); }
+    if(!alertasTimer) alertasTimer=setInterval(carregarAlertas,5*60*1000);
+    return dados;
+  })();
+  alertasEmVoo={empresa:minhaEmpresa, token:meuToken, promise};
+  return promise;
+}
+// Espera o cache ficar identificado para 'minhaEmpresa' — devolve true quando dá pra desenhar.
+// Uma chamada superada (carregarAlertas devolveu null) não significa desistir: se a empresa pedida ainda for
+// a atual, tenta de novo até alguém (esta chamada ou uma mais nova, não importa qual) preencher o cache —
+// assim uma resposta descartada não deixa o consumidor parado pra sempre em "Verificando…".
+// 'aindaValido' é de quem chama: identifica a própria renderização (um nó do DOM, ou um token+empresa) —
+// só ele sabe quando já foi substituído por uma renderização mais nova.
+async function aguardarAlertas(minhaEmpresa, aindaValido){
+  while(aindaValido()){
+    await carregarAlertas();
+    if(!aindaValido()) return false;
+    if(alertasCacheEmpresa===minhaEmpresa) return true;
+    if(companyId!==minhaEmpresa) return false;   // a empresa já não é mais esta — quem desenha agora é a renderização nova
+  }
+  return false;
 }
 function alItemHtml(a, comAcoes){
   const s=AL_SEV[a.sev]||AL_SEV.info;
@@ -6750,10 +6800,11 @@ function alItemHtml(a, comAcoes){
 async function toggleBell(){
   let p=$('bellPanel');
   if(p){ p.remove(); return; }
+  const minhaEmpresa=companyId;
   p=document.createElement('div'); p.id='bellPanel'; p.className='bell-panel';
   p.innerHTML='<div class="loading" style="padding:16px">Verificando…</div>'; document.body.appendChild(p);
-  await carregarAlertas();
-  if(!$('bellPanel')) return;
+  const ok=await aguardarAlertas(minhaEmpresa, ()=>$('bellPanel')===p);   // painel fechado, ou um novo já aberto no lugar (mesmo id, outra renderização) → para
+  if(!ok) return;
   const L=alertasCache;
   p.innerHTML=`<div class="bp-h"><b>Alertas</b><span>${L.length?L.length+' no total':''}</span></div>
     <div class="bp-list">${L.length?L.slice(0,8).map(a=>alItemHtml(a,false)).join(''):'<div class="empty" style="padding:20px">Tudo em ordem ✅</div>'}</div>
@@ -6763,10 +6814,14 @@ async function toggleBell(){
 }
 document.addEventListener('click',e=>{ const p=$('bellPanel'); if(p && !p.contains(e.target) && !e.target.closest('#bellBtn')) p.remove(); });
 // bloco "Atenção" no topo do dashboard
-async function injetarAlertasDashboard(){
-  if(currentView!=='dashboard') return;
-  await carregarAlertas();
-  if(currentView!=='dashboard') return;
+async function injetarAlertasDashboard(meuToken,minhaEmpresa){
+  // meuToken/minhaEmpresa vêm de setView, capturados antes da consulta — identificam a renderização do
+  // Dashboard que pediu este bloco. Só checar a tela atual não basta: sair e voltar ao Dashboard, ou trocar
+  // de empresa, mantém currentView==='dashboard' mesmo sendo uma renderização diferente.
+  const aindaValido=()=>meuToken===dashReqToken && minhaEmpresa===companyId;
+  if(!aindaValido()) return;
+  const ok=await aguardarAlertas(minhaEmpresa, aindaValido);
+  if(!ok) return;
   const imp=alertasCache.filter(a=>a.sev!=='info');
   const ph=$('main').querySelector('.page-h'); if(!ph || $('dashAlertas')) return;
   const box=document.createElement('div'); box.id='dashAlertas';
@@ -6788,7 +6843,13 @@ async function renderAlertas(){
   document.querySelectorAll('[data-alsev]').forEach(b=>b.onclick=()=>{ alSevFiltro=b.dataset.alsev; document.querySelectorAll('[data-alsev]').forEach(x=>x.classList.toggle('on',x===b)); drawAlertas(); });
   await loadAlertas(); renderAlertasCfg();
 }
-async function loadAlertas(){ $('alArea').innerHTML='<div class="loading">Verificando…</div>'; await carregarAlertas(); if(!$('alArea')) return; drawAlertas(); }
+async function loadAlertas(){
+  $('alArea').innerHTML='<div class="loading">Verificando…</div>';
+  const meuArea=$('alArea'), minhaEmpresa=companyId;
+  const ok=await aguardarAlertas(minhaEmpresa, ()=>$('alArea')===meuArea);   // identidade do nó, não só existência: uma nova tela de Alertas cria outro #alArea
+  if(!ok) return;
+  drawAlertas();
+}
 function drawAlertas(){
   const L=alertasCache.filter(a=>!alSevFiltro||a.sev===alSevFiltro);
   const cont=s=>alertasCache.filter(a=>a.sev===s).length;
