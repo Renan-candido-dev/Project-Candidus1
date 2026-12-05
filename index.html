@@ -383,7 +383,7 @@ textarea{resize:vertical}
 .somente-leitura #exReg,.somente-leitura #acSalvar,.somente-leitura #blGo,
 .somente-leitura #btnEstNovoItem,.somente-leitura [data-ed],.somente-leitura [data-tg],.somente-leitura [data-est],
 .somente-leitura #ecForNovo,.somente-leitura #ecCatNovo,.somente-leitura #ecCCNovo,.somente-leitura #ecAddItem,
-.somente-leitura [data-rm],.somente-leitura #ecSalvar,.somente-leitura #esdSalvar,
+.somente-leitura [data-rm],.somente-leitura #ecSalvar,.somente-leitura #esdSalvar,.somente-leitura #esdCatNovo,
 .somente-leitura [data-ft],.somente-leitura #ftAdd,
 .somente-leitura #evAddItem,.somente-leitura #evCliNovo,.somente-leitura #evCatReceitaNovo,.somente-leitura #evCatCmvNovo,.somente-leitura #evSalvar,
 .somente-leitura [data-vcorr],.somente-leitura [data-vest],.somente-leitura [data-vdev],
@@ -1710,9 +1710,8 @@ async function delCad(key,rec){
   toast('Excluído.'); loadCad(key);
 }
 
-/* ---------- PRODUTOS E ESTOQUE (0031 — piloto local; motor numérico aprovado no commit fb669bb, só
-   em banco local). Esta tela não autoriza aplicar a migração no candidus-teste, em produção, nem
-   publicar — fluxo local primeiro, por pedido explícito. ---------- */
+/* ---------- PRODUTOS E ESTOQUE (0031+0033-0037 — aplicado e publicado em produção em 05/12/2026;
+   motor numérico aprovado no commit fb669bb). ---------- */
 const EST_TIPO_LABEL={produto:'Produto',ingrediente:'Ingrediente',embalagem:'Embalagem'};
 const EST_MOV_LABEL={
   saldo_inicial:'Saldo inicial', entrada_compra:'Entrada (compra)', entrada_ajuste:'Entrada (ajuste)',
@@ -1724,13 +1723,13 @@ let estState={ tab:'itens' };
 let estItens=[], estSaldoRows=[], estItensAtivosCache=[], estCompraChave=null, estCompraRows=[];
 const EST_TIPOS_ESTORNAVEIS=['entrada_compra','entrada_ajuste','saida_ajuste'];
 function estRestricoesHTML(){
-  return `<div class="hint" style="margin-bottom:14px"><b>Piloto local — ainda não aplicado no
-    candidus-teste nem em produção.</b> Venda (revenda ou preparo por ficha técnica) reconhece CMV na
-    DRE; correção de registro, estorno rápido e devolução comercial ficam em ações separadas, cada uma
-    com sua explicação; crédito do cliente/fornecedor é compensado automaticamente quando possível, ou
-    fica como pendência explícita na aba Créditos — o acerto de dinheiro em si é sempre manual. Estorno
-    rápido do estoque continua só no último movimento do item, quando ele é compra, ajuste ou venda (pela
-    função certa).</div>`;
+  return `<div class="hint" style="margin-bottom:14px"><b>Produtos e Estoque.</b> Venda (revenda ou
+    preparo por ficha técnica) reconhece CMV na DRE; correção de registro, estorno rápido e devolução
+    comercial ficam em ações separadas, cada uma com sua explicação; crédito do cliente/fornecedor é
+    compensado automaticamente quando possível, ou fica como pendência explícita na aba Créditos — o
+    acerto de dinheiro em si é sempre manual. Estorno rápido do estoque continua só no último movimento
+    do item, quando ele é compra, ajuste ou venda (pela função certa). A compra de estoque não entra na
+    DRE sozinha — o custo só é reconhecido quando o item sai (venda, perda ou consumo).</div>`;
 }
 async function renderEstoque(){
   $('main').innerHTML=`<div class="page-h"><h1>Produtos e Estoque</h1><span class="scope">${companyId?'':'· todas as empresas'}</span><div class="spacer"></div></div>
@@ -2055,12 +2054,19 @@ async function renderEstSaidaForm(){
   if(!companyId){ $('estArea').innerHTML='<div class="panel"><div class="empty">Escolha uma empresa no seletor para lançar uma saída de estoque.</div></div>'; return; }
   await refillEstItensSelectSource(companyId);
   $('estArea').innerHTML=`<div class="panel">
-    <div class="hint">Registra a baixa física do item. Devolução de venda e de compra ainda não estão disponíveis neste piloto.</div>
+    <div class="hint">Registra consumo interno, perda ou ajuste de estoque. Venda tem tela própria (aba
+      "Venda"); devolução de venda e de compra também têm telas próprias — use as abas "Vendas"
+      (devolução comercial) e "Devolver compra".</div>
     <div class="row2">
       <div class="field"><label>Item *</label><select id="esdItem">${estItemOptionsHTML('')}</select></div>
       <div class="field"><label>Tipo de saída *</label><select id="esdTipo">
-        <option value="saida_venda">Venda</option><option value="saida_consumo">Consumo</option>
+        <option value="saida_consumo">Consumo</option>
         <option value="saida_perda">Perda</option><option value="saida_ajuste">Ajuste (correção de lançamento)</option></select></div>
+    </div>
+    <div class="row2" id="esdCatWrap">
+      <div class="field"><label>Categoria (destino na DRE) *</label><select id="esdCat"><option value="">Carregando…</option></select>
+        <div class="hint" style="margin-top:4px">Perda ou consumo interno entram na DRE separados do CMV (que só nasce de uma venda) — escolha a conta de resultado correta.</div></div>
+      <div class="field" style="align-self:flex-end"><button type="button" class="btn ghost" id="esdCatNovo">+ Nova categoria</button></div>
     </div>
     <div class="row2">
       <div class="field"><label>Quantidade *</label><input id="esdQtd" type="number" step="0.0001" min="0"></div>
@@ -2070,15 +2076,24 @@ async function renderEstSaidaForm(){
     <div class="field" id="esdObsWrap"><label id="esdObsLabel">Observação</label><input id="esdObs" placeholder="opcional"></div>
     <div class="act" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="esdSalvar">Lançar saída</button></div>
   </div>`;
-  const atualizaObs=()=>{ const ajuste=$('esdTipo').value==='saida_ajuste'; $('esdObsLabel').textContent='Observação'+(ajuste?' * (motivo do ajuste)':''); };
-  $('esdTipo').onchange=atualizaObs; atualizaObs();
+  const naturezasPorTipo=()=>$('esdTipo').value==='saida_perda'?['custo','despesa_operacional']:['despesa_operacional'];
+  const atualiza=async ()=>{
+    const ajuste=$('esdTipo').value==='saida_ajuste';
+    $('esdObsLabel').textContent='Observação'+(ajuste?' * (motivo do ajuste)':'');
+    $('esdCatWrap').style.display=ajuste?'none':'';
+    if(!ajuste) await refillCategoriaPorNatureza(companyId, naturezasPorTipo(), $('esdCat'));
+  };
+  $('esdTipo').onchange=atualiza; await atualiza();
+  $('esdCatNovo').onclick=async ()=>{ const novo=await openQuickCategoria('despesa',companyId); if(novo) await refillCategoriaPorNatureza(companyId, naturezasPorTipo(), $('esdCat'), novo.id); };
   $('esdSalvar').onclick=async ()=>{
     const itemId=$('esdItem').value, qtd=parseFloat($('esdQtd').value), tipoMov=$('esdTipo').value, obs=$('esdObs').value.trim();
+    const ajuste=tipoMov==='saida_ajuste', categoriaId=$('esdCat').value||null;
     if(!itemId){ toast('Escolha o item.','err'); return; }
     if(!(qtd>0)){ toast('Informe uma quantidade maior que zero.','err'); return; }
-    if(tipoMov==='saida_ajuste' && !obs){ toast('Informe o motivo do ajuste.','err'); return; }
+    if(ajuste && !obs){ toast('Informe o motivo do ajuste.','err'); return; }
+    if(!ajuste && !categoriaId){ toast('Escolha a categoria (destino na DRE).','err'); return; }
     $('esdSalvar').disabled=true; $('esdSalvar').textContent='Lançando…';
-    const { error }=await db.rpc('estoque_registrar_saida',{p_company_id:companyId,p_item_id:itemId,p_quantidade:qtd,p_tipo_movimento:tipoMov,p_data_movimento:$('esdData').value||null,p_referencia:$('esdRef').value.trim()||null,p_observacao:obs||null});
+    const { error }=await db.rpc('estoque_registrar_saida',{p_company_id:companyId,p_item_id:itemId,p_quantidade:qtd,p_tipo_movimento:tipoMov,p_data_movimento:$('esdData').value||null,p_referencia:$('esdRef').value.trim()||null,p_observacao:obs||null,p_categoria_id:ajuste?null:categoriaId});
     $('esdSalvar').disabled=false; $('esdSalvar').textContent='Lançar saída';
     if(error){ toast('Erro: '+error.message,'err'); return; }
     toast('Saída registrada!'); $('esdQtd').value=''; $('esdRef').value=''; $('esdObs').value='';
@@ -2143,7 +2158,8 @@ async function openEstFichaTecnica(produto){
    loadDreBase()/dreCatNat, já carregado pela tela de DRE. ----- */
 async function refillCategoriaPorNatureza(co, natureza, selectEl, selecionarId){
   if(!dreItems.length || (selecionarId && !dreCatNat[selecionarId])) await loadDreBase();
-  const ids=new Set(Object.entries(dreCatNat).filter(([,n])=>n===natureza).map(([id])=>id));
+  const naturezas=Array.isArray(natureza)?natureza:[natureza];
+  const ids=new Set(Object.entries(dreCatNat).filter(([,n])=>naturezas.includes(n)).map(([id])=>id));
   const { data }=await db.from('categories').select('id,nome').eq('company_id',co).eq('natureza_contabil','resultado').order('nome');
   const opts=(data||[]).filter(c=>ids.has(c.id));
   selectEl.innerHTML='<option value="">— selecione —</option>'+opts.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('');
