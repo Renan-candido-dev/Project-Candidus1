@@ -862,7 +862,7 @@ async function renderContasReceber(){
     <div class="updated">Títulos agrupados — clique numa linha para abrir as parcelas.</div>
     <div id="crFilters"></div>
     <div id="crArea"><div class="loading">Carregando…</div></div>`;
-  $('btnNova').onclick=openNovaReceber;
+  $('btnNova').onclick=()=>openNovaReceber();
   $('btnLoteR').onclick=()=>openLote('receber');
   $('btnExpR').onclick=()=>exportarDataset('vw_contas_receber','Contas a receber (parcelas)');
   crPage=0;
@@ -1326,7 +1326,7 @@ async function renderContasPagar(){
     <div class="updated">Títulos agrupados — clique numa linha para abrir as parcelas.</div>
     <div id="cpFilters"></div>
     <div id="cpArea"><div class="loading">Carregando…</div></div>`;
-  $('btnNovaP').onclick=openNovaPagar;
+  $('btnNovaP').onclick=()=>openNovaPagar();
   $('btnLoteP').onclick=()=>openLote('pagar');
   $('btnExpP').onclick=()=>exportarDataset('vw_contas_pagar','Contas a pagar (parcelas)');
   cpPage=0;
